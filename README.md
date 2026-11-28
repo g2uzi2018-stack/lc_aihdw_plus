@@ -1,48 +1,44 @@
-# 嘉立创 EDA 电路实验
+# 嘉立创 EDA 专业版 AI 绘图与配套工具
 
-这个仓库保存嘉立创 EDA 专业版的本地电路工程。首次实验建议从 5 V LED 指示灯原理图开始；元件参数、极性和封装以数据手册为准。
+本仓库整理嘉立创 EDA 专业版（EasyEDA Pro）官方提供的 AI 绘图工具，记录如何用它们生成和编辑原理图、PCB，以及如何在客户端复核设计。使用中遇到官方流程覆盖不到的需求，再补充相应的外部工具、接入方法与验证记录。当前仓库内容为这份指南。
 
-## 当前采用的官方 AI 接口（2026-11-19）
+## 官方 AI 绘图工具
 
-| 组件 | 本机状态 | 用途 |
-| --- | --- | --- |
-| [嘉立创 EDA 专业版客户端](https://lceda.cn/page/download) | `4.1.105.0339a6cd`，与官方下载页当前 `4.1.105` 一致 | 编辑原理图和 PCB；内置 `lceda-pro` CLI 与 MCP 服务 |
-| [官方 `easyeda-cli` Skill](https://github.com/easyeda/easyeda-cli-skill) | 已装在 `C:\Users\kuang\.codex\skills\easyeda-cli\` | 指导 AI 检测客户端，并按本机 `--help` 与 `doc` 查询接口 |
-| [官方 `easyeda-eprj3` Skill](https://github.com/easyeda/easyeda-eprj3-skill) | 当前源码 `2.2.7`，已装在 `C:\Users\kuang\.codex\skills\easyeda-eprj3\` | 从结构化设计数据生成并检查一个本地 `.eprj3` 工程 |
-| Codex MCP 配置 | 已写入 `C:\Users\kuang\.codex\config.toml` | 通过客户端内置的 `--mcp stdio` 连接 EDA |
+| 使用场景 | 工具和入口 |
+| --- | --- |
+| 让 AI 操作桌面编辑器 | 专业版桌面客户端内置 CLI 和 MCP，可编辑原理图与 PCB、查询 API 和导出设计数据。桌面客户端需 **4.1.70 或以上**。参见 [官方下载](https://lceda.cn/page/download)、[官方 CLI 说明](https://github.com/easyeda/easyeda-client-cli)和 [`easyeda-cli` Skill](https://github.com/easyeda/easyeda-cli-skill)。 |
+| 由设计数据生成本地工程 | `easyeda-eprj3` 根据电路定义及 AI 明确给出的几何数据生成、编辑和检查 `.eprj3` 工程。脚本需 Node.js 18 或以上，使用该 Skill 的客户端桥接时需专业版 **4.1.94 或以上**。参见 [`easyeda-eprj3` Skill](https://github.com/easyeda/easyeda-eprj3-skill)和[客户端桥接要求](https://github.com/easyeda/easyeda-eprj3-skill/blob/main/docs/cli.md)。 |
 
-当前测试让两个 Skill 在**同一个工程**里顺序分工：`easyeda-eprj3` 负责结构化生成，`easyeda-cli` 通过客户端内置 MCP/CLI 操作、查询和核对编辑器。客户端还内置 API 与工程格式查询命令；无需单独部署服务。先前安装的 `easyeda-api` Skill 已移至 `C:\Users\kuang\.codex\skills-disabled\easyeda-api\`，不会再引导当前设计流程。重启 Codex 后加载 Skill 和 MCP 配置。
+直接生成工程和操作桌面编辑器都可以单独起步。需要接续时，用客户端打开生成的同一份工程，在编辑器中核对原理图连线、原理图与 PCB 网表及 PCB 设计规则。
 
-## 安装或重装
+### 其他官方入口
 
-1. 从[官方下载页](https://lceda.cn/page/download)安装专业版客户端；确认版本不低于官方 [`easyeda-cli` Skill](https://github.com/easyeda/easyeda-cli-skill)要求的 `4.1.70`。
-2. 将 [`easyeda-cli-skill`](https://github.com/easyeda/easyeda-cli-skill) 与 [`easyeda-eprj3-skill`](https://github.com/easyeda/easyeda-eprj3-skill) 的仓库内容分别放进 `C:\Users\<用户名>\.codex\skills\easyeda-cli\`、`...\easyeda-eprj3\`，使 `SKILL.md` 直接位于各自目录下。`easyeda-eprj3` 的脚本需 Node.js；本机 Windows 已安装 Node.js 24，WSL 中没有 `node` 命令。
-3. Codex 若运行在 WSL，在 `~/.codex/config.toml` 中加入以下配置，并按实际安装路径修改用户名：
+- 查阅扩展 API，或通过 Run API Gateway 和 WebSocket 桥接操作编辑器。参见 [`easyeda-api` Skill](https://github.com/easyeda/easyeda-api-skill)和依赖它的[原理图增强 Skill](https://github.com/easyeda/easyeda-enhanced-schematic-skill)。
+- 本地生成或校验设计文件记录，或从网表审查原理图。参见[格式 Skill](https://github.com/easyeda/easyeda-format-skill)和[原理图审查 Skill](https://github.com/easyeda/easyeda-schematic-review-skill)。`easyeda-eprj3` 的不同版本有各自的配套要求，以所装版本的 `SKILL.md` 为准。
+- 在编辑器内从已有模块库生成原理图片段，或辅助创建符号和封装。参见 [AI 复用模块放置](https://github.com/easyeda/eext-ai-reuse-block-placement)和 [AI 智能建库](https://github.com/easyeda/eext-ai-library-builder)。
+
+## 连接桌面编辑器
+
+1. 将客户端安装或升级到 **4.1.70 或以上**，再打开编辑器。Windows 用户可在 PowerShell 中替换下方路径，检查当前版本的帮助和本地桥接状态。参见[桌面客户端下载](https://lceda.cn/page/download)。
+
+   ```powershell
+   $eda = 'C:/实际安装目录/lceda-pro.exe'
+   & $eda --help
+   & $eda doctor
+   ```
+
+2. 使用 CLI 时，可让 AI 助手遵循[官方 For AI 指南](https://prodocs.lceda.cn/storage/texts/api/guide/cli-for-ai.md)，也可在助手中安装 [`easyeda-cli` Skill](https://github.com/easyeda/easyeda-cli-skill)。使用 MCP 时，将同一个可执行文件用 `--mcp stdio` 注册到实际运行 AI 助手的环境。在 Windows Codex 的 `config.toml` 中可以这样配置。
 
    ```toml
    [mcp_servers.lceda_pro]
-   command = "/mnt/c/Users/<用户名>/AppData/Local/Programs/lceda-pro/lceda-pro.exe"
+   command = "C:/实际安装目录/lceda-pro.exe"
    args = ["--mcp", "stdio"]
    ```
 
-4. 重启 Codex，打开 EDA 专业版后开始设计。每次客户端升级，都以安装目录中 `lceda-pro.exe --help` 和 `lceda-pro.exe doc api` 的输出为准。
+3. 如使用 MCP，重启 AI 助手后确认工具可见。用一个临时本地工程验证创建、保存与重新打开。命令和 API 以本机帮助为准。
 
-## SDK 与专用工具
+## 仿真与外部工具
 
-[`easyeda-api-sdk`](https://github.com/easyeda/easyeda-api-sdk) 是**开发 `.eext` 扩展**的工程模板，不是画普通电路或使用内置 MCP 的运行依赖。其当前默认分支 `package.json` 为 `1.6.31`；旧地址 `easyeda/pro-api-sdk` 指向同一仓库。[`@jlceda/pro-api-types`](https://prodocs.lceda.cn/cn/api/guide/ancillary-projects/pro-api-types.html) 是扩展开发的 TypeScript 类型包，npm 当前版本为 `0.4.30`。将来开发扩展时，在 Windows PowerShell 中单独创建工程；本机已装 Node.js 24，满足 SDK 的 Node.js ≥20.17 要求：
+嘉立创 EDA 专业版提供 Simulide 和 NGSpice 仿真。首次运行需要安装官方引擎，器件还需绑定适用的仿真模型。缺少器件模型时，也可参考官方的 SPICE 建模 Skill。参见[官方仿真教程](https://prodocs.lceda.cn/cn/simulation/quick-start/)和 [SPICE 建模 Skill](https://github.com/easyeda/spice-model-skill)。
 
-```powershell
-git clone --depth 1 https://github.com/easyeda/easyeda-api-sdk.git my-extension
-cd my-extension
-npm install
-```
-
-`easyeda-eprj3` 的当前源码版本为 `2.2.7`，最新 GitHub Release 是 `v2.2.4`；本机安装的是当前源码。底层文件格式生成还可参考 [`easyeda-format-skill`](https://github.com/easyeda/easyeda-format-skill)。两个已安装 Skill 应作用于同一个工程，避免各自创建一份工程。
-
-## 第一次画电路
-
-1. 打开 EDA 专业版，在本仓库内新建本地工程，保留完整的工程目录和 `.eprj3` 文件。
-2. 可以对 Codex 说：`请用嘉立创 EDA 设计一个 5 V LED 指示灯原理图。先确认 LED 型号、限流电阻和封装，再在当前仓库保存工程。`
-3. 核对数据手册、连线、极性与设计规则；完成 PCB 后再考虑导出制造文件。
-
-本次仅核对安装文件、版本与配置，未运行冒烟测试或实际绘图。
+实际遇到独立批量仿真、模型兼容等需求时，再评估外部工具。新增接入时记录它解决的问题、所需版本、输入与输出，以及一套能复现的验证步骤。
