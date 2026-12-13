@@ -1,0 +1,12 @@
+/.eda/
+/.venv/
+/node_modules/
+/runs/
+/tmp/
+/output/
+/.ruff_cache/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+~$*

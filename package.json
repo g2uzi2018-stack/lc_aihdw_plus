@@ -1,0 +1,9 @@
+{
+  "name": "lc-aihdw-plus",
+  "private": true,
+  "scripts": {"typecheck": "tsc -p tsconfig.json"},
+  "devDependencies": {
+    "@jlceda/pro-api-types": "0.4.33",
+    "typescript": "5.9.3"
+  }
+}

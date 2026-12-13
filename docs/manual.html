@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LCFlow · 嘉立创 EDA 工作流使用手册</title>
+<style>
+@page{size:A4;margin:0}*{box-sizing:border-box}
+:root{--ink:#112f3a;--muted:#47616b;--green:#006c61;--copper:#b04f23;--line:#c6d7d6}
+body{background:#dae3e4;margin:0;color:var(--ink);font:15px/1.68 "Microsoft YaHei",sans-serif}
+.page{position:relative;width:210mm;min-height:296.7mm;margin:22px auto;background:white;padding:14mm 17mm 19mm;break-after:page}
+.page:last-child{break-after:auto}#start h3{margin-top:13px}#start nav{margin-top:14px;padding-top:6px;border:0}#start .lead{margin-bottom:8px}header,footer{display:flex;justify-content:space-between;align-items:center;font-size:12px;letter-spacing:1px;color:var(--green)}
+header{border-bottom:2px solid var(--green);padding-bottom:10px;margin-bottom:23px}header strong{font:bold 16px Consolas;letter-spacing:2px}
+footer{position:absolute;bottom:12mm;left:17mm;right:17mm;border-top:1px solid var(--line);padding-top:9px;color:var(--muted)}
+h1,h2,h3,p,figure,ol,ul,pre{margin:0}h1{font-size:36px;line-height:1.35;letter-spacing:-.8px}h2{font-size:29px;line-height:1.4;letter-spacing:-.4px}
+h3{font-size:18px;margin:21px 0 5px}p{margin:6px 0 9px}.eyebrow{font:bold 12px/1.6 Consolas;color:var(--copper);letter-spacing:1.9px;margin-bottom:7px}
+.lead{font-size:16px;color:var(--muted);line-height:1.7;margin:8px 0 15px}
+code,pre{font:14px/1.62 Consolas,"Microsoft YaHei",monospace}code{color:var(--green);font-weight:bold;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#102f39;color:#ecfffa;padding:12px 15px;margin:9px 0 12px;border-left:4px solid #31b6a5;tab-size:2}
+.note,blockquote{margin:13px 0 0;padding:12px 16px;background:#ecf6f3;border-left:3px solid var(--green);font-size:14px}
+blockquote{font-size:15px;line-height:1.8}.warm{background:#fcf2e9;border-color:var(--copper)}
+a{color:var(--green);text-decoration:underline;text-underline-offset:3px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:11px 0}td,th{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:8px 8px 8px 0}th{color:var(--green);border-bottom:2px solid #68a39d;font-weight:bold}
+td:first-child{width:26%;font-weight:bold;padding-right:12px}.stages td:first-child{width:33%}
+li{padding:2px 0;margin:2px 0}ol,ul{padding-left:23px}li::marker{color:var(--green);font-weight:bold}
+figure{margin:14px 0 4px}figcaption,.small{font-size:13px;color:var(--muted);line-height:1.6;margin-top:6px}
+.crop{position:relative;overflow:hidden;border:1px solid var(--line);background:#fffcf7;height:205px}.crop img{position:absolute;width:1230px;left:-49px;top:-377px}
+.i2c{height:286px}.i2c img{width:1160px;left:-221px;top:-286px}
+.columns{display:grid;grid-template-columns:1.08fr 1fr;gap:20px;align-items:center;margin-top:12px}
+.columns img{display:block;width:100%}.columns figure{margin:0}.columns h3{margin:0 0 6px}
+nav{border-top:1px solid var(--line);padding-top:11px;margin-top:20px;font-size:14px;display:flex;justify-content:space-between}
+@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}.page{margin:0}}
+</style></head><body>
+<section class="page" id="start">
+<header><strong>LCFLOW</strong><span>嘉立创 EDA 专业版　/　使用手册</span></header>
+<div class="eyebrow">01　 QUICK START</div>
+<h1>用 AI 画一块可复查的电路板</h1>
+<p class="lead">先跑通稳压板示例，再替换成自己的设计要求和资料，复用选料、绘图、布线与检查步骤。</p>
+<h3>直接发给项目里的 AI</h3>
+<blockquote>使用项目的 lcflow Skill，按 examples/meter-ldo.json 在新目录构建稳压板。请重开工程，逐脚核对两端网表、物料、飞线和 DRC，查看截图。给我工程路径、检查结果和需要我复核的事项，保留历史版本。</blockquote>
+<h3>也可以直接运行</h3>
+<p>在项目根目录打开 PowerShell。首次运行先按第 6 页安装。</p>
+<pre>.\eda.cmd doctor
+.\eda.cmd build examples/meter-ldo.json --out runs/demo01</pre>
+<p>再次运行请换新目录或省略 --out。打开输出目录。用立创打开 <code>project</code> 里面的 <code>Meter-LDO.eprj3</code>。传给同事时，打包整个 project 文件夹，保留 sch 和 pcb 子目录。</p>
+<figure><div class="crop"><img src="images/ldo.png" alt="稳压板原理图，左侧为测试排针，右侧为稳压器和输入输出电容"></div>
+<figcaption>客户端原理图局部。J1 是为单独测试增加的接口，1 脚输入 +5V，2、3 脚接地，4 脚输出 3V3。</figcaption></figure>
+<div class="note"><b>第一次验收</b>　打开 summary.json，找到 <code>board-checked</code>，确认 clientDrc 两项均为 true、ratlines 为 0、differences 为空。随后检查 warnings 和两张截图。生产前还要完成第 5 页的工程复核。</div>
+<nav><a href="#input">02　输入资料</a><a href="#sch">03　原理图</a><a href="#pcb">04　布局布线</a><a href="#verify">05　验收</a><a href="#maintain">06　维护</a></nav>
+<footer><span>LCFlow　·　桌面开发工作流</span><span>01 / 06</span></footer></section>
+
+<section class="page" id="input">
+<header><strong>LCFLOW</strong><span>从需求到器件</span></header>
+<div class="eyebrow">02　 INPUTS &amp; PARTS</div>
+<h2>先确认要做什么，再核对器件</h2>
+<p class="lead">没有现成工程也可以开始。告诉 AI 功能、输入范围、最大负载、接口电平、板框与固定件、层数、工艺和交付范围。还没确定的条件，应在设计记录中标为假设。</p>
+<h3>有 BOM 和参考图时</h3>
+<pre>.\eda.cmd intake "D:\项目资料\电源板" --out runs/ref01
+.\eda.cmd catalog C485517 C15849 C492403</pre>
+<p>将第一行换成自己的目录或 XLSX 路径。目录应包含一份单表 XLSX，表头有位号、数量、封装、值、商品编号。若目录内 PDF 文件名含“原理图”，会输出逐页预览。每次使用全新的输出目录，省略 --out 可自动命名。</p>
+<table><tr><th>检查位置</th><th>AI 和工程师要确认的内容</th></tr>
+<tr><td>intake.json</td><td>核对来源指纹、行号和物理位号。多单元运放按一颗器件计数。unresolved 中的安装孔等需另选库，不能猜商品编号。</td></tr>
+<tr><td>reference-*.png</td><td>逐个查看连接点、跨页网络、极性和 NC。回到原始考试说明或项目规范核对限制。文字提取无法判断导线是否相接。</td></tr>
+<tr><td>catalog 输出</td><td>复制真实的 ic 和 package，按系统库脚号创建 pins。核对商品页、器件变体和封装方向，尤其注意同名不同封装。</td></tr></table>
+<h3>用手册核对关键引脚</h3>
+<pre>uv run --frozen python -m aihdw_datasheet_evidence extract C485517 "Pin Functions" --max-pages 1</pre>
+<p>查看 page、excerpt、matched_terms 和 content_sha256。示例所用 DBV 封装的 4 脚留空。若退出码为 3，表示关键词未命中，换词或直接查看原文。退出码 2 表示获取或解析失败。</p>
+<div class="note warm"><b>只复现局部时</b>　给 build 或 verify 添加 <code>--bom runs/ref01/intake.json --subset</code>。默认检查全表位号覆盖和商品编号。明确写了 value 的器件还会核对标称值。位号改名用 bomRef 指回原件，封装别名差异会保留提示。</div>
+<footer><span>输入记录　·　BOM 和原图共同构成参考</span><span>02 / 06</span></footer></section>
+
+<section class="page" id="sch">
+<header><strong>LCFLOW</strong><span>从引脚到图纸</span></header>
+<div class="eyebrow">03　 SCHEMATIC</div>
+<h2>让 AI 写设计，再用真实引脚绘图</h2>
+<p class="lead">从 examples/i2c.json 复制一份新设计。绘图时用引脚编号作键，网络名作值。明确未使用的脚写 NC。引脚号和引脚名称应分别核对。</p>
+<pre>.\eda.cmd geometry examples/i2c.json
+.\eda.cmd plan examples/i2c.json
+.\eda.cmd build examples/i2c.json</pre>
+<ol>
+<li><b>填器件。</b> 每个器件填写 id、lcsc、ic、package、pins。建议在阻容上写 value，拼写与系统库保持一致。已有原理图的位号尽量保留。</li>
+<li><b>查几何。</b> 在 sch.place 中给出 [x, y, 角度]。打开 geometry.json 的 parts，逐脚取 sheetAt。原理图坐标每单位 10 mil，Y 轴向上。旋转后重新查询。</li>
+<li><b>画线。</b> 在 sch.wires 中写 net 和 points，正交连线，分支和引脚处显式拆点。电源标志落在线端，避免将导线交叉误作相连。跨页时每页都要有匹配端口。</li>
+<li><b>选范围。</b> 仅需原理图写 <code>"pcb": false</code>。plan 先检查声明，系统库器件必须再经 build 实际放置并回读。看最新输出目录的 sheet-1.png。</li>
+</ol>
+<figure><div class="crop i2c"><img src="images/i2c.png" alt="H1 接口、两只上拉电阻和附加去耦电容"></div>
+<figcaption>接口示例。H1 的 1、2、3、4 脚依次为 GND、3V3、I2C1_SCL、I2C1_SDA。R11、R12 为 4.7 kΩ，另加 C1 去耦。实际总线需结合速率和负载复核上拉阻值。</figcaption></figure>
+<div class="note"><b>检查设计要求</b>　用 powers 声明电源与地，用 expect 指定去耦和标称值要求。看 summary.json 的 intentChecks 与 warnings。去耦检查仅核对连接关系，实际摆位和有效容量仍需复核。</div>
+<footer><span>示例文件　·　examples/i2c.json</span><span>03 / 06</span></footer></section>
+
+<section class="page" id="pcb">
+<header><strong>LCFLOW</strong><span>从图纸到 PCB</span></header>
+<div class="eyebrow">04　 PLACEMENT &amp; ROUTING</div>
+<h2>把自动布局当作可比较的候选</h2>
+<p class="lead">先确定连接器、安装孔和禁放区，再调整去耦电容、供电与回流。自动布局单独生成无铜副本，原有走线不会被带入候选。</p>
+<pre>.\eda.cmd layout examples/meter-ldo.json --fixed J1
+.\eda.cmd geometry examples/meter-ldo.json</pre>
+<p>查看候选目录中的 place.json、pcb.png 和 client.json。命令会检查 J1 是否仍在要求的位置并处于锁定状态。实测 J1 保持在 (325, 100, 0°)，候选尚有 9 条飞线。每次布局可能不同。</p>
+<h3>选定摆位后再布线</h3>
+<ol>
+<li>把采用的摆位明确写回新设计的 pcb.place，重新运行 geometry。读取 footprints 内各焊盘的 boardAt。PCB 以 mil 为单位，1 mm 约为 39.37 mil。</li>
+<li>让 AI 按新坐标写 pcb.tracks 和 pcb.vias。每段给出网络、层、线宽和端点，1 为顶层，2 为底层。先处理关键回路，禁止直接套用移动前的铜线。</li>
+<li>双层矩形板可在底层显式指定 bottomPlane 的 net 与 inset。丝印位号可用 silk 指定 [x,y]。运行 build，由客户端填铜、保存、重开并验证。</li>
+</ol>
+<div class="columns"><figure><img src="images/pcb.png" alt="立创客户端显示的稳压测试板"><figcaption>实测 PCB。红色为顶层走线，蓝色为底层地铜。</figcaption></figure>
+<div><h3>已布线的稳压板</h3><p>板框 650 × 460 mil，约 16.51 × 11.68 mm。采用手工指定的可复现摆位，和自动候选分开存放。</p>
+<p>实测 4 个器件，13 个焊盘，27 段走线，2 个地过孔，底层 1 块地铜，重开后 0 条飞线。</p><p class="small">示例尺寸和接口由测试需要决定。尚未验证额定负载下的压降、温升和电容直流偏压。</p></div></div>
+<footer><span>示例文件　·　examples/meter-ldo.json</span><span>04 / 06</span></footer></section>
+
+<section class="page" id="verify">
+<header><strong>LCFLOW</strong><span>从回读到交付</span></header>
+<div class="eyebrow">05　 VERIFICATION</div>
+<h2>工程能打开之后，还要检查什么</h2>
+<p class="lead">用截图或 Computer Use 放大复核局部，保存编辑器中的修改。verify 会打开磁盘副本。可省略 sch、tracks 和 vias，保留 PCB 摆位与约束。以下路径对应第 1 页。</p>
+<pre>.\eda.cmd verify examples/meter-ldo.json runs/demo01/project</pre>
+<table class="stages"><tr><th>summary.json 中的阶段</th><th>可以据此作出的判断</th></tr>
+<tr><td>reference-only<br>geometry-only / plan-only</td><td>已整理资料、解析几何或完成预检。还没有可交付的完整工程。</td></tr>
+<tr><td>placement-candidate</td><td>只验收候选摆位，需继续布线。即使 ok 为真，PCB DRC 也可能未通过。</td></tr>
+<tr><td>schematic-checked</td><td>声明的器件、脚号、网络与客户端原理图一致，已查 ERC 和严格原理图 DRC。没有验收 PCB。</td></tr>
+<tr><td>board-checked</td><td>另查 PCB 端网表、顶层位姿、显式丝印和铺铜、飞线、严格 PCB DRC、本地 routed DRC。仍需读警告。</td></tr></table>
+<h3>根据文件定位问题</h3>
+<ul>
+<li><b>summary.json</b>　先看 ok 和 error，再读 differences。核对项目路径、运行版本、设计和工程文件指纹。历史摘要仅代表当时的磁盘版本。</li>
+<li><b>bom.json / bom-match.json</b>　分别是实际原理图器件表和可选的参考表匹配记录。稳压板 U1 的 SOT-23-5 简写与库内尺寸全名不同，实测商品编号、器件与实际封装吻合。</li>
+<li><b>client.json / erc.json / drc.json</b>　看客户端原始读数与最终本地检查。build.json 产生于铺铜前，D006 提示需对照完成后的 drc.json 和实际填充。</li>
+</ul>
+<div class="note warm"><b>一次真实反例</b>　把验收输入的 U1.4 误写为 GND，再把 C1 料号改错。原工程两项 DRC 仍通过，但逐脚与物料对照从两端共报出 4 处差异，命令返回 1。若最初的设计意图也写错，仍要靠原图和手册独立复核。</div>
+<p class="small">交付前逐项检查板框、固定孔、结构、极性、回流、绝缘、载流、阻抗、热、丝印、生产工艺和实测计划。上述自动检查不能替代工程师的制造签核。</p>
+<footer><span>完整交付　·　project 目录、设计、截图、报告与未验项</span><span>05 / 06</span></footer></section>
+
+<section class="page" id="maintain">
+<header><strong>LCFLOW</strong><span>安装与维护</span></header>
+<div class="eyebrow">06　 SETUP &amp; RECOVERY</div>
+<h2>换一台电脑，如何恢复环境</h2>
+<p class="lead">安装 Git、uv、Python 3.12、Node.js 20.17 或更高版本和立创专业版桌面客户端。首次启动完成初始化，确保系统库可用。本次验证用 4.1.105，最低版本门槛为 4.1.94。</p>
+<pre>.\eda.cmd setup
+.\eda.cmd doctor
+npm.cmd ci --ignore-scripts
+npm.cmd run typecheck
+uv run --frozen python -m unittest discover -s tests</pre>
+<p>前两行用于日常运行。setup 仅安装固定版本的 EPRJ3 工具。运行 <code>.\eda.cmd setup --extras</code> 可额外获取 CLI、API 参考 Skill 和 SDK。后三行供维护。项目 Skill 在 <code>.agents/skills/lcflow/SKILL.md</code>。</p>
+<table><tr><th>现象</th><th>处理方法</th></tr>
+<tr><td>找不到客户端</td><td>在 PowerShell 设置 <code>$env:LCEDA_PRO_CLI</code> 为实际 exe 完整路径，再运行 doctor。桥接版本不匹配时先保存工作再正常重启客户端。</td></tr>
+<tr><td>打开缓慢或超时</td><td>查看 session list 和失败日志。超时操作可能仍在运行，确认先前会话已结束后，使用新目录重试。不要终止他人窗口。</td></tr>
+<tr><td>查不到器件或封装</td><td>复查网络、系统库和商品编号。用 catalog 查实际 ic、package 与脚号。无法精确解析时先处理库资料，不用相近商品顶替。</td></tr>
+<tr><td>输出目录已存在</td><td>省略 --out 或给新目录。保留失败时的 plan.log、build.log 和 JSON 文件，定位最早失败步骤。对已手改的设计先做副本。</td></tr>
+<tr><td>升级后异常</td><td>保留当前目录和锁文件。在另一份检出中调整固定版本，重跑两个例程、错误输入和静态检查。SDK 示例应在独立副本中打包。</td></tr></table>
+<p class="small">本流程实测覆盖顶层系统库器件、单原理图、单板、矩形双层板和原理图子电路。底层贴装、复杂多单元映射与异形板需另行核验。日常绘图无需修改全局 MCP 配置或安装网关扩展。</p>
+<nav><a href="#start">返回首页</a><a href="https://lceda.cn/page/download">客户端</a><a href="https://github.com/easyeda/easyeda-eprj3-skill">工程 Skill</a><a href="https://prodocs.lceda.cn/storage/texts/api/guide/cli-for-ai.md">CLI 文档</a><a href="https://github.com/easyeda/pro-api-sdk">扩展 SDK</a></nav>
+<footer><span>参考实现　·　lc_aihdw_plus</span><span>06 / 06</span></footer></section>
+</body></html>

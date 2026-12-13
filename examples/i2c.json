@@ -1,0 +1,28 @@
+{
+  "name":"I2C-Pullups",
+  "powers":{"3V3":"up","GND":"down"},
+  "expect":{
+    "decoupling":true,
+    "valueRange":[{"ref":"R11","min":"4.7k","max":"4.7k"},{"ref":"R12","min":"4.7k","max":"4.7k"}]
+  },
+  "pcb":false,
+  "parts":[
+    {"id":"C1","ic":"CL10A105KB8NNNC","package":"C0603","value":"1uF","lcsc":"C15849","pins":{"1":"3V3","2":"GND"}},
+    {"id":"H1","lcsc":"C2718488","ic":"2.54-1*4P母","package":"HDR-TH_4P-P2.54-V-F","pins":{"1":"GND","2":"3V3","3":"I2C1_SCL","4":"I2C1_SDA"}},
+    {"id":"R11","lcsc":"C23162","ic":"0603WAF4701T5E","package":"R0603","value":"4.7kΩ","pins":{"1":"I2C1_SCL","2":"3V3"}},
+    {"id":"R12","lcsc":"C23162","ic":"0603WAF4701T5E","package":"R0603","value":"4.7kΩ","pins":{"1":"I2C1_SDA","2":"3V3"}}
+  ],
+  "sch":{
+    "place":{"H1":[740,380,0],"R11":[550,440,90],"R12":[470,440,90],"C1":[380,390,270]},
+    "wires":[
+      {"net":"3V3","points":[[380,410],[380,480],[470,480],[550,480],[610,480],[610,385],[720,385]],"label":false},
+      {"net":"3V3","points":[[470,460],[470,480],[470,510]],"label":false},
+      {"net":"3V3","points":[[550,460],[550,480]],"label":false},
+      {"net":"GND","points":[[720,395],[670,395],[670,300],[380,300],[380,370]],"label":false},
+      {"net":"GND","points":[[380,300],[380,280]],"label":false},
+      {"net":"I2C1_SCL","points":[[550,420],[550,375],[720,375]]},
+      {"net":"I2C1_SDA","points":[[470,420],[470,365],[720,365]]}
+    ],
+    "flags":[{"net":"3V3","at":[470,510],"kind":"up"},{"net":"GND","at":[380,280],"kind":"down"}]
+  }
+}

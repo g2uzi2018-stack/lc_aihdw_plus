@@ -1,0 +1,6 @@
+{
+  "skills/easyeda-eprj3": ["easyeda-eprj3-skill", "acb1ed3a8c25cd4365cff95198885e46902b054d"],
+  "skills/easyeda-cli": ["easyeda-cli-skill", "0bbcd31e0903db6b4ca2db35129d8a68fea27bb0"],
+  "skills/easyeda-api": ["easyeda-api-skill", "ea284cae493470591cff6fa8b4887b3f14cc8d76"],
+  "pro-api-sdk": ["pro-api-sdk", "4a474e7299f604e636ec97c11627cd5b69bf64b3"]
+}

@@ -1,0 +1,8 @@
+[project]
+name = "lc-aihdw-plus"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["openpyxl>=3.1.5,<4", "aihdw-datasheet-evidence", "httpx==0.28.1", "PyMuPDF==1.28.0"]
+
+[tool.uv.sources]
+aihdw-datasheet-evidence = { path = "components/datasheet-evidence", editable = true }
