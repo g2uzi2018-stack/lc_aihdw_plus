@@ -23,14 +23,15 @@
 |sch.place|位号映射到 [x,y,角度]。Y 向上，坐标每单位 10 mil。先写位置，再用 geometry 读引脚 sheetAt。|
 |sch.wires|数组，每项包含 net 和正交 points。每个分支和器件引脚显式落在线段端点上。命名短线需避免歧义。|
 |sch.flags、sch.ports|可选。电源符号通过 net、at、kind 指定。地符号朝下，正电源朝上。多页网络需匹配端口并逐页验收。|
-|pcb|仅原理图写 false。完整 PCB 声明 place、tracks，按需加 vias 和 rules。从无铜起始摆位获取候选使用 layout。|
+|pcb|仅原理图写 false。完整 PCB 声明 place、tracks，按需加 vias 和 rules。已有无铜双层板用 `verify` 和 `"mode":"placed-only"`，保留全部 place、rules 及适用的 silk，不声明铜线、过孔或铺铜。默认按 routed 验收。|
 |board|PCB 需要 width、height 和 layers。矩形原点为 (0,0)，PCB 单位为 mil，示例是双层。|
 |pcb.place|物理位号映射到 [x,y,角度]。旋转后通过 geometry 的 footprints[].pads[].boardAt 重新取得坐标。|
 |pcb.tracks、pcb.vias|每条线填 net、layer、width 和 points。贯穿孔填 net、at、diameter 和 drill。上层为 1，下层为 2。|
 |bottomPlane|可选顶层 JSON 字段，结构为 `{"net":"GND","inset":18}`，单位为 mil。只用于矩形双层板，客户端在底层创建并重建填充。各网络仍应有独立、可由本地 DRC 验证的导电路径。|
-|silk|可选顶层 JSON 字段，示例 `{"U1":[300,395]}`。设置顶层位号的锚点，文字水平，字号 36、线宽 6。仅检查已声明的位号位置和可见性，仍需检查遮挡。|
+|silk|顶层位号锚点，如 `{"U1":[300,395],"J1":[50,100,90]}`。第三项可省，默认 0°，可选 0、90、180、270。构建字号 36、线宽 6。重开核对声明的位置、角度和可见性，遮挡仍需看图。|
+|aliases|仅用于 `verify --diagnose` 复查原生短接标识，如 `[["SDA","PA1"]]`。每个标识一对网名，次序不限。器件脚和 PCB 必须使用预期合并网名。|
 
-更完整的构建器语法见安装后的 `.eda/skills/easyeda-eprj3/docs/ai-layout.md` 和 `docs/build.md`。lcflow 只覆盖其中能按商品编号与引脚做双向检查的子集。未声明的器件值、尺寸约束和自定义字段不会自动变成验收标准。verify 会按声明查位姿、物料和网络，并根据 DRC 查实际铜线，未做逐线几何等价、板框轮廓等价或电气设计正确性的证明。
+更完整的构建器语法见安装后的 `.eda/skills/easyeda-eprj3/docs/ai-layout.md` 和 `docs/build.md`。lcflow 只覆盖其中能按商品编号与引脚做双向检查的子集。未声明的器件值、尺寸约束和自定义字段不会自动变成验收标准。普通 verify 按声明检查位姿、物料和网络，并根据 DRC 查实际铜线。用 [verify --diagnose](board-review.md) 另查已声明的直线段和过孔。两者都不能证明板框轮廓等价或电气设计正确。
 
 ## 如何复核电路要求
 
@@ -42,7 +43,7 @@
 
 1. 复制示例。用 catalog 查每个不同 C 编号，按数据手册和原图确定脚号与网络。需要核对参考表时附加 `--bom 物料清单.xlsx`，仅抽取子模块才加 `--subset`。
 2. 只写器件和初始摆位也可先运行 geometry。修改角度、器件或封装后，重新读取坐标，不要复用上一版端点。
-3. 完成原理图并预检。选用 layout 时，在起始摆位中固定机械位置，运行 `layout 设计.json --fixed J1 J2`。复制原版设计再采纳候选位姿，不要把输出的无铜候选当作成品。layout 锁定只作用于该次候选，后续 build 按坐标构建，不继承锁。
+3. 完成原理图并预检。已有工程按[局部布局](board-review.md#局部布局)调整副本。仅在新工程上试用自动布局时运行 `layout 设计.json --fixed J1 J2`，核对 place.json 后将采纳的摆位写回新设计。后续 build 按坐标构建，不继承锁。
 4. 画线并运行 build。几何有误时从 plan.log 或 build.log 的第一处问题查起。失败目录内可能有部分工程，重新构建使用另一目录。没有显式指定 --out 时自动创建唯一目录。
 5. 先看截图。需要放大核对丝印、处理对话框或在界面调整时，可用 Computer Use 操作工程副本。保存后用 verify 对照设计。若手动改了位姿或器件且确认采用，应把批准的改动写回设计文件，保留上一个版本的报告再复验。已有板子在编辑器内新增的布线不会自动回写到 JSON。
 

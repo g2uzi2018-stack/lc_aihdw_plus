@@ -20,9 +20,12 @@ def call(*args, expected=0):
         check=False,
         timeout=1800,
     )
-    if result.returncode != expected:
+    if result.returncode not in ((expected,) if isinstance(expected, int) else expected):
         raise AssertionError(result.stdout + result.stderr)
-    return json.loads(result.stdout)
+    report = json.loads(result.stdout)
+    if report["ok"] != (result.returncode == 0):
+        raise AssertionError("Exit code disagrees with summary.json")
+    return report
 
 
 class Live(unittest.TestCase):
@@ -65,7 +68,12 @@ class Live(unittest.TestCase):
         del design["sch"], design["pcb"]["tracks"], design["pcb"]["vias"]
         spec = folder / "review.json"
         spec.write_text(json.dumps(design), encoding="utf-8")
-        checked = call("verify", spec, project)
+        checked = call("verify", spec, project, "--diagnose")
+        self.assertEqual(checked["diagnostics"]["errors"], 0)
+        self.assertEqual(checked["diagnostics"]["pins"], 13)
+        self.assertEqual(checked["routing"], {"tracks": 27, "vias": 2})
+        routing = json.loads((Path(checked["out"]) / "routing.json").read_text(encoding="utf-8"))
+        self.assertEqual(routing["copperLayers"], 2)
         self.assertEqual(checked["stage"], "board-checked")
         self.assertEqual(checked["intentChecks"], report["intentChecks"])
         self.assertEqual(checked["copper"], report["copper"])
@@ -83,3 +91,28 @@ class Live(unittest.TestCase):
         self.assertEqual(report["stage"], "placement-candidate")
         self.assertGreater(report["ratlines"], 0)
         self.assertEqual(set(report["skipped"]), {"D004", "D006"})
+
+    def test_routing_candidate_and_readback(self):
+        # The client's default clearance can be less strict than the independent DRC.
+        design = json.loads((ROOT / "examples/meter-ldo.json").read_text(encoding="utf-8"))
+        design["silk"]["J1"].append(90)
+        design["pcb"]["mode"] = "placed-only"
+        del design["board"]["layers"], design["pcb"]["tracks"], design["pcb"]["vias"]
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rotated.json"
+            path.write_text(json.dumps(design), encoding="utf-8")
+            report = call("route", path, expected=(0, 1))
+        folder = Path(report["out"])
+        self.assertEqual(json.loads((folder / "route-job.json").read_text())["state"], "completed")
+        self.assertNotIn("tracks", json.loads((folder / "seed.json").read_text())["pcb"])
+        self.assertEqual(json.loads((folder / "original.json").read_text())["pcb"]["mode"], "placed-only")
+        self.assertEqual(json.loads((folder / "design.json").read_text())["pcb"]["mode"], "routed")
+        self.assertTrue(report["routing"]["tracks"])
+        self.assertFalse(report["differences"])
+        drc = json.loads((folder / "drc.json").read_text(encoding="utf-8"))
+        self.assertEqual(drc["mode"], "routed")
+        self.assertFalse(drc["skipped"])
+        self.assertEqual(report["ok"], drc["errors"] == 0)
+        if drc["errors"]:
+            self.assertIn("drc.json", report["error"])
+            self.assertNotIn("stage", report)

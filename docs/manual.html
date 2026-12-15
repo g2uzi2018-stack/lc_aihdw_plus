@@ -86,16 +86,17 @@ nav{border-top:1px solid var(--line);padding-top:11px;margin-top:20px;font-size:
 <section class="page" id="pcb">
 <header><strong>LCFLOW</strong><span>从图纸到 PCB</span></header>
 <div class="eyebrow">04　 PLACEMENT &amp; ROUTING</div>
-<h2>把自动布局当作可比较的候选</h2>
-<p class="lead">先确定连接器、安装孔和禁放区，再调整去耦电容、供电与回流。自动布局单独生成无铜副本，原有走线不会被带入候选。</p>
+<h2>确认摆位，再比较布线方案</h2>
+<p class="lead">先固定连接器和安装孔，再看去耦两端与相邻引脚。已有无铜板在设计的 pcb 下写 <code>"mode":"placed-only"</code>，调整副本后用 verify 逐件复核。</p>
 <pre>.\eda.cmd layout examples/meter-ldo.json --fixed J1
 .\eda.cmd geometry examples/meter-ldo.json</pre>
-<p>查看候选目录中的 place.json、pcb.png 和 client.json。命令会检查 J1 是否仍在要求的位置并处于锁定状态。实测 J1 保持在 (325, 100, 0°)，候选尚有 9 条飞线。每次布局可能不同。</p>
-<h3>选定摆位后再布线</h3>
+<p>layout 另建自动布局候选。看 place.json、pcb.png 和 client.json，核对 J1 位姿与锁定。把确认的摆位写入新设计的 pcb.place，再运行 geometry。</p>
+<h3>在新副本上试跑立创自动布线</h3>
+<pre>.\eda.cmd route examples/meter-ldo.json</pre>
 <ol>
-<li>把采用的摆位明确写回新设计的 pcb.place，重新运行 geometry。读取 footprints 内各焊盘的 boardAt。PCB 以 mil 为单位，1 mm 约为 39.37 mil。</li>
-<li>让 AI 按新坐标写 pcb.tracks 和 pcb.vias。每段给出网络、层、线宽和端点，1 为顶层，2 为底层。先处理关键回路，禁止直接套用移动前的铜线。</li>
-<li>双层矩形板可在底层显式指定 bottomPlane 的 net 与 inset。丝印位号可用 silk 指定 [x,y]。运行 build，由客户端填铜、保存、重开并验证。</li>
+<li>route 从指定摆位新建无铜双层板，忽略旧走线和过孔。示例用原始摆位，试验新布局时请换成已回写摆位的设计文件。</li>
+<li>对照 routing.json 和截图检查关键回路、线宽与层别。采纳时把 tracks、vias 写入新设计的 pcb 下。手动布线按焊盘 boardAt 取点，单位 mil，顶层为 1，底层为 2。</li>
+<li>用 bottomPlane 指定矩形板底层铺铜，用 silk 指定位号 [x,y,角度]。显式走线用 build 重建并验收。零飞线的候选仍可能违反设计间距。</li>
 </ol>
 <div class="columns"><figure><img src="images/pcb.png" alt="立创客户端显示的稳压测试板"><figcaption>实测 PCB。红色为顶层走线，蓝色为底层地铜。</figcaption></figure>
 <div><h3>已布线的稳压板</h3><p>板框 650 × 460 mil，约 16.51 × 11.68 mm。采用手工指定的可复现摆位，和自动候选分开存放。</p>
@@ -106,8 +107,8 @@ nav{border-top:1px solid var(--line);padding-top:11px;margin-top:20px;font-size:
 <header><strong>LCFLOW</strong><span>从回读到交付</span></header>
 <div class="eyebrow">05　 VERIFICATION</div>
 <h2>工程能打开之后，还要检查什么</h2>
-<p class="lead">用截图或 Computer Use 放大复核局部，保存编辑器中的修改。verify 会打开磁盘副本。可省略 sch、tracks 和 vias，保留 PCB 摆位与约束。以下路径对应第 1 页。</p>
-<pre>.\eda.cmd verify examples/meter-ldo.json runs/demo01/project</pre>
+<p class="lead">先保存手工修改。verify 会打开磁盘副本。对单页双层板，<code>--diagnose</code> 可复查镜像、短接符、焊盘、槽孔和保存后的走线。示例沿用第 1 页的工程。</p>
+<pre>.\eda.cmd verify examples/meter-ldo.json runs/demo01/project --diagnose</pre>
 <table class="stages"><tr><th>summary.json 中的阶段</th><th>可以据此作出的判断</th></tr>
 <tr><td>reference-only<br>geometry-only / plan-only</td><td>已整理资料、解析几何或完成预检。还没有可交付的完整工程。</td></tr>
 <tr><td>placement-candidate</td><td>只验收候选摆位，需继续布线。即使 ok 为真，PCB DRC 也可能未通过。</td></tr>
@@ -115,11 +116,12 @@ nav{border-top:1px solid var(--line);padding-top:11px;margin-top:20px;font-size:
 <tr><td>board-checked</td><td>另查 PCB 端网表、顶层位姿、显式丝印和铺铜、飞线、严格 PCB DRC、本地 routed DRC。仍需读警告。</td></tr></table>
 <h3>根据文件定位问题</h3>
 <ul>
-<li><b>summary.json</b>　先看 ok 和 error，再读 differences。核对项目路径、运行版本、设计和工程文件指纹。历史摘要仅代表当时的磁盘版本。</li>
-<li><b>bom.json / bom-match.json</b>　分别是实际原理图器件表和可选的参考表匹配记录。稳压板 U1 的 SOT-23-5 简写与库内尺寸全名不同，实测商品编号、器件与实际封装吻合。</li>
-<li><b>client.json / erc.json / drc.json</b>　看客户端原始读数与最终本地检查。build.json 产生于铺铜前，D006 提示需对照完成后的 drc.json 和实际填充。</li>
+<li><b>summary.json</b>　先看 ok、error、differences 和 nativeFailures。保留设计文件、工程指纹与运行版本，修改后重新验证。</li>
+<li><b>bom.json / bom-match.json</b>　对照实际器件与参考表。封装名不一致时需核实商品编号、引脚功能和封装尺寸。</li>
+<li><b>client.json / erc.json / drc.json</b>　分别查看客户端与本地检查。遇到分歧先核实规则、单位和实测间距，保留两份结论。</li>
+<li><b>diagnostics.json / routing.json</b>　定位引脚差异并核对铜线。省略 tracks 或 vias 时只提取该项，空数组要求该项为零。<a href="board-review.md">查看诊断范围</a></li>
 </ul>
-<div class="note warm"><b>一次真实反例</b>　把验收输入的 U1.4 误写为 GND，再把 C1 料号改错。原工程两项 DRC 仍通过，但逐脚与物料对照从两端共报出 4 处差异，命令返回 1。若最初的设计意图也写错，仍要靠原图和手册独立复核。</div>
+<div class="note warm"><b>零飞线仍可能未通过</b>　一次稳压板自动布线通过了客户端检查，本地仍有 17 条错误。核对项目要求后再调整走线。补充诊断不能覆盖原生错误。</div>
 <p class="small">交付前逐项检查板框、固定孔、结构、极性、回流、绝缘、载流、阻抗、热、丝印、生产工艺和实测计划。上述自动检查不能替代工程师的制造签核。</p>
 <footer><span>完整交付　·　project 目录、设计、截图、报告与未验项</span><span>05 / 06</span></footer></section>
 

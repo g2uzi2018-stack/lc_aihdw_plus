@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections import Counter
 from math import isclose, isfinite
 
 from .bom import CODE, REF
@@ -24,6 +25,10 @@ def read_json(path):
     return json.loads(
         path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique, parse_constant=reject_constant
     )
+
+
+def is_placement(design):
+    return design["pcb"] is not False and design["pcb"].get("mode") == "placed-only"
 
 
 def validate(design, *, geometry=False, verify=False):
@@ -80,19 +85,29 @@ def validate(design, *, geometry=False, verify=False):
             raise ValueError("仅原理图不能声明铺铜或丝印")
         return
     pcb = design["pcb"]
-    if pcb.get("mode", "routed") != "routed" or (not verify and not pcb.get("tracks")):
+    if verify and is_placement(design):
+        if design.get("board", {}).get("layers", 2) != 2:
+            raise ValueError("placed-only 复核需要双层 PCB")
+        if "bottomPlane" in design or any(pcb.get(k) for k in ("tracks", "vias", "pour")):
+            raise ValueError("placed-only 复核不能声明走线、过孔或铺铜")
+    elif pcb.get("mode", "routed") != "routed" or (not verify and not pcb.get("tracks")):
         raise ValueError("完整构建需要 routed 和显式走线，布局草稿请用 geometry")
     if set(pcb.get("place", {})) != {p["id"] for p in design["parts"]}:
         raise ValueError("PCB 布局位号不完整或多余")
     for ref, pos in design.get("silk", {}).items():
-        if ref not in pcb["place"] or len(pos) != 2 or not all(map(isfinite, pos)):
+        if (
+            ref not in pcb["place"] or not isinstance(pos, list) or len(pos) not in (2, 3)
+            or not all(type(v) in (int, float) and isfinite(v) for v in pos)
+            or (len(pos) == 3 and pos[2] not in (0, 90, 180, 270))
+        ):
             raise ValueError(f"无效丝印声明 {ref}")
     if "bottomPlane" in design:
         plane = design["bottomPlane"]
-        board = design["board"]
+        board = design.get("board")
         if (
-            not 0 < 2 * plane["inset"] < min(board["width"], board["height"])
-            or board["layers"] != 2
+            not isinstance(board, dict) or not {"width", "height"} <= board.keys()
+            or not 0 < 2 * plane["inset"] < min(board["width"], board["height"])
+            or board.get("layers", 2) != 2
             or plane["net"] == "NC"
             or not any(plane["net"] in p["pins"].values() for p in design["parts"])
         ):
@@ -136,14 +151,15 @@ def check_placement(report):
 
 
 def compare(design, export, *, fixed=None):
-    # fixed=None checks the entire routed board. A set requests a placement candidate.
+    # Only automatic layout may change unfixed positions. Verify compares every part.
     issues = []
     expected = {p["id"]: p for p in design["parts"]}
     board = design["pcb"] is not False
+    placement = is_placement(design)
     bom = []
     for kind in ("sch", "pcb") if board else ("sch",):
         data = export[kind]
-        if (kind == "sch" or fixed is None) and (data["passed"] is not True or data["errors"] != []):
+        if (kind == "sch" or not placement) and (data["passed"] is not True or data["errors"] != []):
             issues.append(f"{kind} 客户端严格 DRC 未通过，请检查 client.json")
         seen = set()
         for obj in data["raw"]["components"].values():
@@ -183,10 +199,26 @@ def compare(design, export, *, fixed=None):
         if missing := expected.keys() - seen:
             issues.append(f"{kind} 缺少器件 {sorted(missing)}")
     if board:
-        if fixed is not None and export["pours"] != []:
+        drc = export["pcb"]["drc"]
+        if (
+            type(drc.get("failedItems")) is not int or drc["failedItems"] != 0
+            or type(drc.get("totalCount")) is not int or drc["totalCount"] < 0
+            or not isinstance(drc.get("violations"), list) or drc["state"] not in ("passed", "failed")
+        ):
+            issues.append("PCB 客户端 DRC 未完整执行")
+        elif placement:
+            if (
+                drc["totalCount"] != len(drc["violations"])
+                or any(v.get("errorType") != "No Connection" for v in drc["violations"])
+                or (not drc["violations"] and export["pcb"]["passed"] is not True)
+            ):
+                issues.append("布局候选存在未连接以外的违规或 DRC 明细不完整")
+        elif drc["state"] != "passed" or drc["totalCount"] or drc["violations"]:
+            issues.append("PCB 客户端仍有 DRC 违规")
+        if placement and export["pours"] != []:
             issues.append("布局候选中存在额外铺铜")
         rats = export["pcb"]["ratlines"]
-        if fixed is None and (
+        if not placement and (
             rats["items"] != [] or rats["hasMore"] is not False or rats.get("total", 0) != 0
         ):
             issues.append("PCB 存在未接飞线")
@@ -219,14 +251,73 @@ def compare(design, export, *, fixed=None):
             for p in export["pours"]
         ):
             issues.append("底层未回读到声明网络的有效覆铜")
-        for ref, (x, y) in design.get("silk", {}).items():
+        for ref, (x, y, *angle) in design.get("silk", {}).items():
             if not any(
                 a["ref"] == ref
                 and a["visible"] is True
-                and abs(a["angle"]) < 0.01
+                and abs((a["angle"] - (angle or [0])[0] + 180) % 360 - 180) < 0.01
                 and abs(a["x"] - x) <= 0.01
                 and abs(a["y"] - y) <= 0.01
                 for a in export["silk"]
             ):
                 issues.append(f"{ref} 丝印回读不符")
     return issues, bom
+
+
+def compare_routing(pcb, actual, *, design_nets=None):
+    """Compare saved primitives as multisets. Preserve breaks, widths and drill sizes."""
+    def mil(v):
+        if type(v) not in (int, float) or not isfinite(v):
+            raise ValueError(f"无效尺寸或坐标 {v!r}")
+        return round(v, 6)
+
+    def point(pair):
+        x, y = pair
+        return mil(x), mil(y)
+
+    def primitives(kind, items):
+        if not isinstance(items, list):
+            raise ValueError(f"{kind} 应为数组")
+        for i, item in enumerate(items):
+            net = item.get("net") if isinstance(item, dict) else None
+            if not net or (design_nets is not None and net not in design_nets):
+                raise ValueError(f"{kind}[{i}] 网络 {net!r} 未连接设计引脚，无法复用")
+            if kind == "vias":
+                diameter, drill = mil(item["diameter"]), mil(item["drill"])
+                if not 0 < drill < diameter:
+                    raise ValueError(f"vias[{i}] 孔径或外径无效")
+                yield net, point(item["at"]), diameter, drill
+            else:
+                pts = [point(p) for p in item["points"]]
+                layer, width = item["layer"], mil(item["width"])
+                if type(layer) not in (int, float) or layer not in (1, 2) or width <= 0 or len(pts) < 2:
+                    raise ValueError(f"tracks[{i}] 铜层、线宽或端点无效")
+                for a, b in zip(pts, pts[1:]):
+                    if a == b:
+                        raise ValueError(f"tracks[{i}] 零长度走线")
+                    yield net, layer, width, min(a, b), max(a, b)
+
+    issues = []
+    if actual.get("copperLayers") != 2:
+        issues.append(f"走线提取需要双层 PCB，客户端铜层数为 {actual.get('copperLayers')}")
+    if actual["arcs"] or actual["specialVias"] or actual.get("inner"):
+        issues.append("走线提取只支持双层板直线和普通通孔，检测到内层布线、铜层圆弧或特殊过孔")
+    if pcb.get("mode") == "placed-only":
+        if actual["tracks"] != [] or actual["vias"] != []:
+            issues.append("布局候选中存在走线或过孔")
+        return issues
+    if not actual["tracks"]:
+        issues.append("客户端未回读到有效直线走线")
+    for kind in ("tracks", "vias"):
+        try:
+            got = Counter(primitives(kind, actual[kind]))
+            if kind not in pcb:
+                continue
+            want = Counter(primitives(kind, pcb[kind]))
+        except (ValueError, KeyError, TypeError) as exc:
+            issues.append(f"{kind} 未完成走线比对 {exc}")
+            continue
+        for label, diff in (("缺少", want - got), ("多出", got - want)):
+            if diff:
+                issues.append(f"{kind} {label} {diff.total()}，首项 {next(iter(diff))}")
+    return issues

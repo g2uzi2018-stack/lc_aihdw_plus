@@ -33,15 +33,20 @@ $board.out
 |核对系统库器件、封装和脚号| `.\eda.cmd catalog C485517 C15849` |
 |核对手册原文与页码| `uv run --frozen python -m aihdw_datasheet_evidence extract C485517 "pin functions"` |
 |按摆位展开符号脚和焊盘坐标| `.\eda.cmd geometry examples/meter-ldo.json` |
+|[看图调整已有无铜双层板](docs/board-review.md#局部布局)，逐件核对摆位| `.\eda.cmd verify 摆位.json 工程目录`，设计中写 `"mode":"placed-only"` |
 |预检设计约束与几何，暂不建工程| `.\eda.cmd plan examples/meter-ldo.json` |
 |在独立无铜副本中试用官方布局，固定 J1| `.\eda.cmd layout examples/meter-ldo.json --fixed J1` |
+|在新板上按给定摆位试用官方布线，导出候选并严格验收| `.\eda.cmd route examples/meter-ldo.json` |
+|复核已有板的镜像、原生短接符、槽孔和实际走线| `.\eda.cmd verify 设计.json 工程目录 --diagnose` |
 |核对参考 BOM 后构建| `.\eda.cmd build 设计.json --bom 物料表.xlsx`，只复现部分位号时加 `--subset` |
 
 **日常分工**　AI 依据参考图、手册和工况选择器件并明确连接、摆位与走线。[官方工程脚本](https://github.com/easyeda/easyeda-eprj3-skill)生成工程并检查约束。[立创 CLI](https://prodocs.lceda.cn/storage/texts/api/guide/cli-for-ai.md) 和 API 负责系统库、编辑器操作与回读。LCFlow 管理版本、副本和报告，并对照客户端的两份网表与设计声明。
 
-**界面操作**　优先看导出的截图。丝印遮挡、局部走线、只有界面提供的操作，可让 Computer Use 在工作副本中放大复核或调整。保存后用 `verify` 验证磁盘副本。此时可省去原理图导线和 PCB 走线坐标，仍需提供位号、料号、脚号网络和 PCB 摆位。重新 `build` 只使用设计文件，不能保留未写回的手工修改。
+**已有板的局部调整**　先看板图和焊盘网络，AI 决定改哪里，用官方 `eda.js run --pcb` 精确调整工作副本。Computer Use 适合放大查看丝印和出线空间。把希望保留的变化写入新设计，保存关闭后用 `verify` 重开对照。无铜板只得到 `placement-candidate`。已有布线、异形板框、安装孔和客户端规则不会经 `build` 或 `layout` 自动继承。
 
 **验证边界**　已实测单原理图、单 PCB、顶层系统库器件、唯一脚号和矩形双层小板。官方布局只产出候选。完整构建需要显式铜线。电源去耦和元件值按声明检查，实际载流、热、时序、回流、结构和投产仍需工程复核。
+
+**保存后的走线**　`route` 与 `verify --diagnose` 在输出目录保存 `routing.json`。可将其中的 tracks、vias 放入新设计继续修改。候选即使零飞线也可能被本地 DRC 拒绝，须检查 `summary.json` 的 ok 和 stage。镜像和短接符的补充诊断不会把原生 ERC 失败改判为通过。详见[工具取舍与复查](docs/board-review.md)。
 
 ## 维护
 
@@ -49,6 +54,7 @@ $board.out
 
 ```powershell
 uv run --frozen python -m unittest discover -s tests
+node --test tests/client.test.cjs
 npm.cmd ci --ignore-scripts
 npm.cmd run typecheck
 # 下方测试会调用立创客户端和系统库，创建真实的临时工程

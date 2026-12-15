@@ -4,13 +4,15 @@ from copy import deepcopy
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from lcflow.__main__ import main, prepare_copy
+from lcflow.__main__ import local_checks, main, prepare_copy, verify
 from lcflow.bom import compare_bom, parse_rows
 from lcflow.checks import (
     check_build,
     check_placement,
     compare,
+    compare_routing,
     match_library,
     read_json,
     unique,
@@ -45,6 +47,8 @@ def fixture(d):
         )
     data = {"raw": {"components": components}, "passed": True, "errors": []}
     pcb = deepcopy(data)
+    pcb["spacing"] = {"preset": "test", "rules": {"test": {}}}
+    pcb["drc"] = {"state": "passed", "totalCount": 0, "failedItems": 0, "violations": []}
     pcb["ratlines"] = {"items": [], "hasMore": False, "total": 0}
     return {
         "sch": data,
@@ -136,8 +140,97 @@ class Workflow(unittest.TestCase):
         self.export["silk"][0]["visible"] = False
         self.assertEqual(len(compare(self.d, self.export)[0]), 2)
 
+    def test_rotated_designator(self):
+        self.d["silk"]["U1"].append(90)
+        validate(self.d)
+        self.assertIn("U1", compare(self.d, self.export)[0][0])
+        self.export["silk"][0]["angle"] = -270
+        self.assertEqual(compare(self.d, self.export)[0], [])
+        for angle in (True, 45, "90"):
+            self.d["silk"]["U1"][2] = angle
+            with self.assertRaises(ValueError):
+                validate(self.d)
+
+    def test_incomplete_client_drc(self):
+        for key, value in [("state", "incomplete"), ("state", "failed"), ("failedItems", 1),
+                             ("totalCount", 1), ("violations", [{}]), ("failedItems", False),
+                             ("totalCount", None), ("violations", None)]:
+            export = deepcopy(self.export)
+            export["pcb"]["drc"][key] = value
+            self.assertTrue(compare(self.d, export)[0])
+
+    def test_routing_multisets(self):
+        pcb = self.d["pcb"]
+        actual = {
+            "copperLayers": 2,
+            "arcs": 0, "specialVias": 0, "vias": deepcopy(pcb["vias"]),
+            "tracks": [
+                {**item, "points": [b, a]}
+                for item in pcb["tracks"]
+                for a, b in zip(item["points"], item["points"][1:])
+            ],
+        }
+        self.assertEqual(compare_routing(pcb, actual), [])
+        self.assertEqual(compare_routing({}, actual), [])
+        self.assertTrue(compare_routing({"vias": []}, actual))
+        for key in ("arcs", "specialVias", "inner"):
+            self.assertTrue(compare_routing({}, {**actual, key: 1}))
+        for kind, key in [("tracks", "width"), ("tracks", "layer"), ("vias", "drill"), ("vias", "diameter")]:
+            altered = deepcopy(actual)
+            altered[kind][0][key] += 1
+            self.assertEqual(len(compare_routing(pcb, altered)), 2)
+        actual["tracks"].append(actual["tracks"][0])
+        self.assertIn("多出 1", compare_routing(pcb, actual)[0])
+
+    def test_extraction_checks_real_layers_and_undeclared_copper(self):
+        actual = {"tracks": [{"net": "GND", "layer": 1, "width": 11.811, "points": [[0, 0], [1, 1]]}],
+                  "vias": [{"net": "GND", "at": [0, 0], "diameter": 24.0158, "drill": 12.0078}],
+                  "arcs": 0, "specialVias": 0, "inner": 0, "copperLayers": 2}
+        self.assertFalse(compare_routing({}, actual, design_nets={"GND"}))
+        for count in (None, 4):
+            self.assertIn("铜层数", str(compare_routing({}, {**actual, "copperLayers": count})))
+        for kind in ("tracks", "vias"):
+            for net in ("", None, "NC", "STRAY"):
+                issues = compare_routing({}, {**actual, kind: [{"net": net}]}, design_nets={"GND"})
+                self.assertIn(f"{kind}[0]", issues[0])
+        expected = deepcopy(actual)
+        expected["tracks"][0]["width"] += 1e-13
+        expected["vias"][0]["diameter"] += 1e-13
+        expected["vias"][0]["drill"] += 1e-13
+        self.assertFalse(compare_routing(expected, actual))
+        for key, value in [("points", [[0, 0], [0, 0]]), ("points", [[0, 0]]), ("width", False),
+                           ("layer", True), ("points", [[False, 0], [1, 1]])]:
+            broken = deepcopy(actual)
+            broken["tracks"][0][key] = value
+            self.assertTrue(compare_routing({}, broken))
+        del actual["tracks"][0]["net"]
+        self.assertIn("无法复用", str(compare_routing(expected, actual)))
+
+    def test_placement_keeps_both_native_errors(self):
+        with patch("lcflow.__main__.skill", side_effect=[RuntimeError("ERC"), RuntimeError("DRC")]):
+            self.assertEqual(local_checks(self.d, Path("."), {"warnings": []}, True), ["ERC", "DRC"])
+
+    def test_verify_placement_preserves_positions_and_rejects_other_violations(self):
+        self.d["pcb"]["mode"] = "placed-only"
+        with self.assertRaisesRegex(ValueError, "走线"):
+            validate(self.d, verify=True)
+        self.d.pop("bottomPlane")
+        self.d["pcb"].update(tracks=[], vias=[])
+        validate(self.d, verify=True)
+        self.export["pours"] = []
+        pcb = self.export["pcb"]
+        pcb["passed"] = False
+        pcb["ratlines"]["total"] = 1
+        pcb["drc"].update(state="failed", totalCount=1, violations=[{"errorType": "No Connection"}])
+        self.assertEqual(compare(self.d, self.export)[0], [])
+        self.export["placements"][0]["x"] += 1
+        self.assertIn("位姿", compare(self.d, self.export)[0][0])
+        pcb["drc"]["violations"][0]["errorType"] = "Clearance"
+        self.assertIn("违规", compare(self.d, self.export)[0][0])
+
     def test_fixed_part(self):
         self.d.pop("bottomPlane")
+        self.d["pcb"].update(mode="placed-only", tracks=[], vias=[])
         self.export["pours"] = []
         self.assertFalse(compare(self.d, self.export, fixed={"J1"})[0])
         for key, value in [("locked", False), ("x", 99), ("angle", 90)]:
@@ -190,6 +283,35 @@ class Workflow(unittest.TestCase):
             flag.write_text("original")
             self.assertEqual(main(["build", "absent.json", "--out", t]), 1)
             self.assertEqual(flag.read_text(), "original")
+
+    def test_native_failure_cannot_be_overridden_by_diagnosis(self):
+        summary = {"command": "verify", "warnings": []}
+        self.export["images"] = ["iVBORw0KGgo="] * 2
+        self.export["pcb"]["routing"] = {
+            "copperLayers": 2,
+            "tracks": self.d["pcb"].pop("tracks"), "vias": self.d["pcb"].pop("vias"),
+            "arcs": 0, "specialVias": 0,
+        }
+        evidence = dict(pins=[], pads=0, mirrors=[], shorts=[], slots=[], errors=[])
+        with (
+            TemporaryDirectory() as tmp,
+            patch("lcflow.__main__.invoke", return_value=self.export),
+            patch("lcflow.__main__.diagnose", return_value=evidence),
+            patch("lcflow.__main__.skill", side_effect=[
+                RuntimeError("erc.json E001"),
+                '{"mode":"routed","errors":0,"skipped":[],"counts":{"tracks":27},"findings":[{"code":"D010"}]}',
+            ]) as skill,
+        ):
+            folder = Path(tmp)
+            (folder / "project").mkdir()
+            (folder / "project/test.eprj3").touch()
+            with self.assertRaisesRegex(ValueError, "erc.json E001"):
+                verify(self.d, folder, summary, diagnostics=True)
+            self.assertEqual([c.args[0] for c in skill.call_args_list], ["erc.js", "drc.js"])
+            self.assertIn("--routed", skill.call_args_list[-1].args)
+            self.assertEqual(summary["warnings"], [{"code": "D010"}])
+            self.assertNotIn("stage", summary)
+            self.assertEqual(read_json(folder / "diagnostics.json"), evidence)
 
     def test_copy_is_independent(self):
         with TemporaryDirectory() as t:

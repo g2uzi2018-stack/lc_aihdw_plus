@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import checks
 from .bom import CODE, compare_bom, intake, read_bom
+from .diagnostics import diagnose
 from .toolchain import ROOT, catalog, check_tools, doctor, invoke, skill
 
 
@@ -49,11 +50,51 @@ def prepare_copy(source, project):
         raise RuntimeError("复制过程中工程发生变化，请保存后重试")
 
 
-def verify(design, dest, summary, fixed=None):
+def local_checks(design, dest, summary, placement):
+    """Collect independent native results even when ERC exits nonzero."""
+    args = ["--dir", dest / "project", "--design", dest / "design.json", "--json"]
+    pcb = design["pcb"] is not False
+    failures = []
+    try:
+        erc = json.loads(skill("erc.js", *args, *([] if pcb else ["--no-pcb"]), log=dest / "erc.json"))
+        summary["warnings"].extend(erc["warnings"])
+        if erc["errors"] != []:
+            failures.append("ERC 失败")
+    except RuntimeError as exc:
+        failures.append(str(exc))
+    if not pcb:
+        return failures
+    if placement:
+        try:
+            drc = json.loads(skill("drc.js", *args, "--placed-only", log=dest / "placement-drc.json"))
+            checks.check_placement(drc)
+        except (RuntimeError, ValueError) as exc:
+            return failures + [str(exc)]
+        summary["skipped"] = drc["skipped"]
+    else:
+        options = ["--pour-net", design["bottomPlane"]["net"]] if "bottomPlane" in design else []
+        try:
+            drc = json.loads(skill("drc.js", *args, "--routed", *options, log=dest / "drc.json"))
+        except RuntimeError as exc:
+            return failures + [str(exc)]
+        if (
+            drc["mode"] != "routed"
+            or drc["errors"] != 0
+            or drc["skipped"]
+            or not drc["counts"]["tracks"]
+        ):
+            failures.append("本地 routed DRC 不完整或失败")
+        summary["copper"] = drc["counts"]
+    summary["warnings"].extend(drc["findings"])
+    return failures
+
+
+def verify(design, dest, summary, fixed=None, *, diagnostics=False):
     project = dest / "project"
     pcb = design["pcb"] is not False
-    args = ["--dir", project, "--design", dest / "design.json", "--json"]
-    export = invoke(index_of(project), pcb=pcb, images=True)
+    placement = checks.is_placement(design)
+    capture = placement or diagnostics or summary["command"] == "route"
+    export = invoke(index_of(project), pcb=pcb, images=True, capture=capture)
     images = export.pop("images")
     dump(dest / "client.json", export)
     if len(images) < 1 + int(pcb):
@@ -72,6 +113,7 @@ def verify(design, dest, summary, fixed=None):
     summary["clientDrc"] = {k: export[k]["passed"] for k in ("sch", "pcb") if k in export}
     if pcb:
         spacing = export["pcb"]["spacing"]
+        summary["pcbDrc"] = {k: export["pcb"]["drc"][k] for k in ("state", "totalCount", "failedItems")}
         summary["spacing"] = {
             "clientPreset": spacing.get("preset"),
             "localClearanceMil": design["pcb"].get("rules", {}).get("clearance", 10),
@@ -80,38 +122,40 @@ def verify(design, dest, summary, fixed=None):
             summary["warnings"].append("未取得客户端间距矩阵，需在立创中核对实际规则。")
         rats = export["pcb"]["ratlines"]
         summary["ratlines"] = rats.get("total", len(rats["items"]) if not rats["hasMore"] else None)
-    if issues:
-        raise ValueError(" / ".join(issues[:6]))
-    erc = json.loads(skill("erc.js", *args, *([] if pcb else ["--no-pcb"]), log=dest / "erc.json"))
-    if erc["errors"] != []:
-        raise ValueError("ERC 失败")
-    summary["warnings"].extend(erc["warnings"])
-    if fixed is not None:
-        drc = json.loads(skill("drc.js", *args, "--placed-only", log=dest / "placement-drc.json"))
-        checks.check_placement(drc)
-        summary["skipped"] = drc["skipped"]
-        summary["warnings"].extend(drc["findings"])
+    summary["project"] = str(index_of(project))
+    summary["sha256"] = snapshot(project)
+    failures = local_checks(design, dest, summary, placement)
+    if failures:
+        summary["nativeFailures"] = failures
+    if capture:
+        data = export["pcb"]["routing"]
+        dump(dest / "routing.json", data)
+        summary["routing"] = {k: len(data[k]) for k in ("tracks", "vias")}
+        nets = {n for part in design["parts"] for n in part["pins"].values()} - {"NC"}
+        issues.extend(checks.compare_routing(design["pcb"], data, design_nets=nets))
+    if diagnostics:
+        try:
+            report = diagnose(project, design)
+        except (ValueError, KeyError, TypeError) as exc:
+            report = {"errors": [f"磁盘诊断未完成 {exc}"]}
+            summary["diagnostics"] = {"errors": 1, "incomplete": True}
+        else:
+            summary["diagnostics"] = {
+                key: len(report[key]) for key in ("pins", "mirrors", "shorts", "slots", "errors")
+            }
+            summary["diagnostics"]["pads"] = report["pads"]
+        dump(dest / "diagnostics.json", report)
+        issues.extend(report["errors"])
+    if issues or failures:
+        raise ValueError(" / ".join(failures + issues[:6]))
+    if placement:
         summary["warnings"].append("仅供布线前评估。未验收 PCB 连通性，完整 DRC 见 client.json。")
         summary["stage"] = "placement-candidate"
         dump(
             dest / "place.json",
             {p["ref"]: [p["x"], p["y"], round(p["angle"], 6) % 360] for p in export["placements"]},
         )
-    elif pcb:
-        options = ["--pour-net", design["bottomPlane"]["net"]] if "bottomPlane" in design else []
-        drc = json.loads(skill("drc.js", *args, "--routed", *options, log=dest / "drc.json"))
-        if (
-            drc["mode"] != "routed"
-            or drc["errors"] != 0
-            or drc["skipped"]
-            or not drc["counts"]["tracks"]
-        ):
-            raise ValueError("本地 routed DRC 不完整或失败")
-        summary["copper"] = drc["counts"]
-        summary["warnings"].extend(drc["findings"])
-    summary["project"] = str(index_of(project))
-    summary["sha256"] = snapshot(project)
-    if fixed is None:
+    else:
         summary["stage"] = "board-checked" if pcb else "schematic-checked"
 
 
@@ -127,7 +171,26 @@ def circuit(args, dest, summary):
     design = checks.read_json(args.design)
     geometry = args.command == "geometry"
     layout = args.command == "layout"
-    checks.validate(design, geometry=geometry or layout, verify=args.command == "verify")
+    route = args.command == "route"
+    if route:
+        dump(dest / "original.json", design)
+        if checks.is_placement(design):
+            design["pcb"]["mode"] = "routed"
+    checks.validate(design, geometry=geometry or layout, verify=args.command == "verify" or route)
+    board = design.get("board", {})
+    if args.command == "verify" and args.diagnose and (
+        design["pcb"] is False or not isinstance(board, dict) or board.get("layers", 2) != 2
+    ):
+        raise ValueError("--diagnose 需要双层 PCB")
+    if route:
+        if (not design.get("sch", {}).get("wires") or not design["pcb"]
+                or not isinstance(board, dict) or not {"width", "height"} <= board.keys()
+                or board.get("layers", 2) != 2):
+            raise ValueError("自动布线需要原理图导线、双层板尺寸和完整摆位")
+        # The verification contract must not claim the input's old copper.
+        for field in ("tracks", "vias"):
+            design["pcb"].pop(field, None)
+        summary["warnings"].append("布线候选从无铜摆位开始，不使用输入的 tracks 和 vias。")
     if layout:
         if not design["pcb"] or set(args.fixed) - design["pcb"]["place"].keys():
             raise ValueError("自动布局需要起始摆放，固定件必须存在")
@@ -159,12 +222,15 @@ def circuit(args, dest, summary):
         record_intent(json.loads(result), summary)
     if args.command == "verify":
         prepare_copy(args.source.resolve(), project)
-        verify(design, dest, summary)
+        verify(design, dest, summary, diagnostics=args.diagnose)
         return
 
     library = catalog(sorted({p["lcsc"] for p in design["parts"]}))
     dump(dest / "library.json", library)
     checks.match_library(design, library)
+    if route:
+        spec = dest / "seed.json"
+        dump(spec, {**design, "pcb": {**design["pcb"], "mode": "placed-only"}})
     common = ["--design", spec, "--dir", project]
     if geometry:
         data = json.loads(skill("build.js", *common, "--geometry"))
@@ -180,13 +246,16 @@ def circuit(args, dest, summary):
     report = checks.read_json(dest / "build.json")
     if "expect" in design or any(p.get("polarity") or p.get("roles") for p in design["parts"]):
         record_intent(report["intent"], summary)
-    checks.check_build(report, not layout and design["pcb"] is not False)
+    checks.check_build(report, not (layout or route) and design["pcb"] is not False)
     summary["warnings"].extend(report["validate"]["warnings"] + report["lint"]["findings"])
-    if layout:
-        status = invoke(index_of(project), pcb=True, fixed=args.fixed)
-        dump(dest / "layout-job.json", status)
+    if layout or route:
+        checks.check_placement(report["drc"])
+        job = {"fixed": args.fixed} if layout else {"route": True}
+        status = invoke(index_of(project), pcb=True, **job)
+        dump(dest / f"{args.command}-job.json", status)
         if status.get("state") != "completed" or status.get("partial"):
-            raise ValueError("自动布局未完整结束")
+            raise ValueError("自动布局或布线未完整结束")
+    if layout:
         verify(design, dest, summary, fixed=set(args.fixed))
         return
     if design.get("bottomPlane") or design.get("silk"):
@@ -215,8 +284,9 @@ def parser():
         ("geometry", "查询真实符号引脚和焊盘坐标"),
         ("plan", "预检几何与网络，不生成工程"),
         ("layout", "从全新无铜副本获取官方自动布局候选"),
+        ("route", "按给定摆位新建无铜双层板，调用官方自动布线并严格复核"),
         ("build", "生成全新工程并重开验收"),
-        ("verify", "复制已有工程，与设计逐脚比较并复查 DRC"),
+        ("verify", "复制已有工程，逐脚复查布线板或显式声明的 placed-only 摆位"),
     ]:
         cmd = sub.add_parser(name, help=help_text)
         cmd.add_argument("source" if name == "intake" else "design", type=Path)
@@ -225,6 +295,7 @@ def parser():
             cmd.add_argument("--subset", action="store_true", help="允许只取 BOM 中的一部分")
         if name == "verify":
             cmd.add_argument("source", type=Path)
+            cmd.add_argument("--diagnose", action="store_true", help="补查命名端点、镜像、短接、焊盘和走线")
         if name == "layout":
             cmd.add_argument("--fixed", nargs="+", default=[], help="固定的器件位号")
         cmd.add_argument("--out", type=Path, help="全新目录，默认 runs 下唯一目录")
