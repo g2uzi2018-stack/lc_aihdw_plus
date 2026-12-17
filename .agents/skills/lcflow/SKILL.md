@@ -7,6 +7,8 @@ description: 基于嘉立创 EDA 专业版设计、局部调整或复核原理�
 
 从仓库根目录运行 `.\eda.cmd`。首次 `setup`，日常 `doctor`。见 [README](../../../README.md) 和[设计约定](../../../docs/design-input.md)。接口以本机 `lceda-pro doc api --class-name 类名 --method-name 方法名` 为准。
 
+接续旧任务时，先按[暂停与接手](../../../README.md#暂停与接手)定位已采纳的设计、完整工程和报告，再用 `verify` 建立对照。不要按目录时间猜版本。`build` 会新建工程，不能恢复手改成果。仅有仓库时可跑两个示例，历史练习需另取[本机样本](../../../docs/acceptance.md#历史样本)。
+
 ## 已有板或局部布局
 
 1. 明确要改善的引脚对、工况、固定件和规则。保存并关闭工程，保留原件。已有布线默认保留。只在独立副本操作，不用 `--force`。
@@ -16,6 +18,6 @@ description: 基于嘉立创 EDA 专业版设计、局部调整或复核原理�
 
 ## 新设计与布线
 
-- 用 `intake "资料目录"`、`catalog C编号` 和 `uv run --frozen python -m aihdw_datasheet_evidence extract C编号 "Pin Functions"` 核对型号、脚号、极性及外围要求，未命中时查原文。不能从 BOM 推导连线。按 examples 写设计、powers 和有依据的 expect，未用脚写 NC，仅原理图写 `"pcb": false`。
+- 有单表 XLSX 时用 `intake "资料目录"`，每目录一份。只有 PDF 时直接查原图。用 `catalog C编号` 和 `uv run --frozen python -m aihdw_datasheet_evidence extract C编号 "Pin Functions"` 核对型号、脚号、极性及外围要求，未命中时查原文。不能从 BOM 推导连线。按 examples 写设计、powers 和有依据的 expect，未用脚写 NC，仅原理图写 `"pcb": false`。
 - `geometry 设计.json` 展开 sheetAt 和 boardAt，移动或旋转后重算。原理图正交走线，支路显式拆点。PCB 先定机械位置和关键回路。仅需全新自动摆位候选时用 `layout 设计.json --fixed J1`。
-- 优先显式 tracks、vias 和 `build 设计.json`。试用 `route` 会按给定摆位新建双层板。检查 routing.json 和关键路径，已布线板须到 `board-checked`、零飞线。交付整个 project、设计、依据、报告和未验项，回流、热、结构和制造仍需工程复核。
+- 仅原理图或 PCB 已写好显式走线时用 `plan 设计.json` 预检，再 `build 设计.json`。试用 `route` 会按给定摆位新建双层板。检查 routing.json 和关键路径，已布线板须到 `board-checked`、零飞线。交付完整工程、设计、依据、报告、未验项和下一步，回流、热、结构和制造仍需工程复核。

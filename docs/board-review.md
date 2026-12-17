@@ -9,11 +9,14 @@
 3. **重开核实。** 按修改意图写 B.json，勿用回读值覆盖预期。检查 saved 后重开 B。对照 place.json、client.json、规则和局部图。板框、独立安装孔和锁定需另比，不能只看位姿。Computer Use 可在副本中放大、暂隐飞线看丝印与出线路径，再恢复显示。布线仍用显式几何与重开回读。
 
 ```powershell
-# A.json、B.json 和 edit.js 由当前板的设计决定。使用新目录。
-.\eda.cmd verify A.json 无铜工程 --out runs/A
-Copy-Item -LiteralPath runs/A/project -Destination runs/work -Recurse
-node .eda/skills/easyeda-eprj3/scripts/eda.js run --dir runs/work --pcb --file edit.js
-.\eda.cmd verify B.json runs/work --out runs/B
+# 自备 A.json（调整前）、B.json（预期摆位）和按上文返回 saved 的 edit.js。
+$a = .\eda.cmd verify A.json "无铜工程" | ConvertFrom-Json
+if (-not $a.ok) { throw $a.error }
+$work = Join-Path $a.out 'work'
+Copy-Item -LiteralPath (Join-Path $a.out 'project') -Destination $work -Recurse -ErrorAction Stop
+$edit = node .eda/skills/easyeda-eprj3/scripts/eda.js run --dir $work --pcb --file edit.js | ConvertFrom-Json
+if ($LASTEXITCODE -or -not $edit.value.saved) { throw '请检查本次修改和保存结果' }
+.\eda.cmd verify B.json $work
 ```
 
 只有 `placement-candidate` 允许未布线。保留客户端原始判定和飞线数，PCB 违规明细只允许 `No Connection`。本地 placement-drc.json 仅跳过 D004、D006，仍查重叠与板边。普通 `verify` 不靠走线数量推断模式。若清线后客户端无铜而离线仍报无坐标的 D003，检查关闭后的副本有无空体删除记录，保留失败报告，不能过滤错误或调整间距过检。

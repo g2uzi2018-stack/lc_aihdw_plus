@@ -1,20 +1,38 @@
 # 实机验收与能力边界
 
-2026-12-13 在 Windows 上测试。客户端 4.1.105.0339a6cd，Python 3.12.13，Node 24.22.3。依赖见 [eda-lock.json](../eda-lock.json)、[uv.lock](../uv.lock) 和 [package-lock.json](../package-lock.json)。新版本、新器件库或新工况需要重新验证。
+Windows 环境使用客户端 4.1.105.0339a6cd、Python 3.12.13、Node 24.22.3。依赖见 [eda-lock.json](../eda-lock.json)、[uv.lock](../uv.lock) 和 [package-lock.json](../package-lock.json)。新版本、新器件库或新工况需要重新验证。
 
-## 复测
+## 2026-12-17 接手复测
 
-在仓库根目录执行。默认 setup 只需要官方 EPRJ3 脚本。最后一条命令会启动专业版，通过系统库生成真实工程，单独写入 runs。每个输出目录的 summary.json 和截图对应一次运行。
+将 `8dec6ce` 单独克隆到带空格和中文的目录，使用 PowerShell 7.7 和本机已有的立创客户端。未复制原仓库的工具、虚拟环境或运行目录。
 
-```powershell
-.\eda.cmd setup
-uv run --frozen python -m unittest discover -s tests
-npm.cmd ci --ignore-scripts
-npm.cmd run typecheck
-uv run --frozen python -m unittest discover -s tests -p live_examples.py -v
-```
+|检查|结果|
+|---|---|
+|安装与离线检查|两次 `setup` 和 `doctor` 成功。49 项 Python、2 项 Node 测试以及 TypeScript 类型检查通过。|
+|从示例新建|I²C 原理图达到 `schematic-checked`。稳压板首次查询系统库超时，确认会话结束后换新目录重试，构建和复核均达到 `board-checked`，零飞线。|
+|复核已有工程|稳压板用 `verify --diagnose` 读回 27 段线和 2 个过孔，零飞线，通过验收。复核前后源工程各文件哈希一致。|
+|复核无铜板|用[局部布局示例](board-review.md#局部布局)复制 B 版、原样保存再重开。62 件、185 条飞线。`ok=true` 仅对应 `placement-candidate`，客户端 PCB DRC 未通过。|
 
-本轮通过 30 项离线测试、TypeScript 静态检查和 4 项实机集成测试。实机测试包含主动构造的错误，只有工具拒绝相应输入才算该测试通过。
+完整回归命令见 [README 维护](../README.md#维护)，包括 `node --test tests/client.test.cjs`。当前实机套件共 5 项，12 月 14 日曾全部通过。此次按上表抽查，未重跑全套实机测试。
+
+## 历史样本
+
+以下是原工作机的相对路径，不随 Git 分发。桌面“PCB Layout 工程师专业技术初级证书-练习题”下的 1 至 7 号子目录对应 `runs/references/1` 至 `runs/references/7`。12 月 17 日核对了 7 份 XLSX 与 14 份 PDF，均与各自 `intake.json` 中的哈希一致。
+
+本机另存 `output/LCFlow-接手-20261217/历史样本.zip`，含下表 6 份工程、报告及 7 组导入结果。解压后逐份核对工程和设计文件，哈希与报告一致。抽取解压后的稳压板再次复核，零飞线、无差异。压缩包不含原始 XLSX 和 PDF，不随 Git 上传。
+
+迁移时将压缩包解到空目录，保留 `runs/` 层级。按[暂停与接手](../README.md#暂停与接手)把下表目录的实际路径代入 `$d`，用其中的 `design.json` 和 `project/` 复查。只有干净克隆时可用仓库内两个示例复测工具。
+
+|样本|本机输出目录|接手状态|
+|---|---|---|
+|稳压板| `runs/layout-1215/routed-control` |已布线，通过复核，可作对照。|
+|USB 简易电流表| `runs/peer-stage2-1214/after-original`、`after-remap`（同级）|两版均有 53 条 ERC 错误，详见[实机复查](board-review.md#2026-12-14-实机复查)。|
+|USB 集线器检测板，无铜| `runs/layout-1215/A`、`runs/layout-1215/B` |A 为调整前对照，B 为调整后候选。仅用于比较摆位。|
+|USB 集线器检测板，已布线| `runs/lcflow-reviewed-1215/main-verify` |零飞线，仍有 13 条 D001 间距错误。先核对 `drc.json`，未通过整板验收。|
+
+## 2026-12-13 首次验收
+
+当时通过 30 项离线测试、TypeScript 静态检查和 4 项实机集成测试。实机测试包含主动构造的错误，只有工具拒绝相应输入才算该测试通过。
 
 |场景|观察结果|
 |---|---|
@@ -42,7 +60,7 @@ uv run --frozen python -m unittest discover -s tests -p live_examples.py -v
 
 ## 资料覆盖与未验项
 
-七组参考 BOM 共 435 个物理位号，含 24 个未指定精确商品编号的安装孔。已核对数量与位号，并生成参考原理图预览。多单元运放 U4.1 至 U4.4 计为一个物理器件。完整整板验证仅限上述稳压测试板，未复刻七张整板。原始作业资料不随仓库发布。
+七组参考 BOM 共 435 个物理位号，含 24 个未指定精确商品编号的安装孔。已核对数量与位号，并生成参考原理图预览。多单元运放 U4.1 至 U4.4 计为一个物理器件。通过整板验收的样本仅限上述稳压测试板，未复刻七张整板。原始作业资料不随仓库发布。
 
 C485517 的 [TI 手册](https://datasheet.lcsc.com/datasheet/pdf/edd4724bddb84d5511fcf6af443cafd0.pdf?productCode=C485517) 第 3 页 DBV 封装脚序为 IN、GND、EN、NC、OUT。该次文件 SHA-256 为 `ec949967cbd904e146110f47f36217fc022aa3b8c02b463c52fb7d779d33cd4b`。示例 J1 采用参考 H2 同款排针作为测试接口。标称容量、位置和连接关系仍需结合手册、直流偏压、负载和热条件复核。
 

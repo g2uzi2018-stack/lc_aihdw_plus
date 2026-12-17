@@ -24,7 +24,7 @@
 |sch.wires|数组，每项包含 net 和正交 points。每个分支和器件引脚显式落在线段端点上。命名短线需避免歧义。|
 |sch.flags、sch.ports|可选。电源符号通过 net、at、kind 指定。地符号朝下，正电源朝上。多页网络需匹配端口并逐页验收。|
 |pcb|仅原理图写 false。完整 PCB 声明 place、tracks，按需加 vias 和 rules。已有无铜双层板用 `verify` 和 `"mode":"placed-only"`，保留全部 place、rules 及适用的 silk，不声明铜线、过孔或铺铜。默认按 routed 验收。|
-|board|PCB 需要 width、height 和 layers。矩形原点为 (0,0)，PCB 单位为 mil，示例是双层。|
+|board|新建矩形 PCB 时写明 width、height。原点为 (0,0)，PCB 单位为 mil。省略 layers 时默认双层。|
 |pcb.place|物理位号映射到 [x,y,角度]。旋转后通过 geometry 的 footprints[].pads[].boardAt 重新取得坐标。|
 |pcb.tracks、pcb.vias|每条线填 net、layer、width 和 points。贯穿孔填 net、at、diameter 和 drill。上层为 1，下层为 2。|
 |bottomPlane|可选顶层 JSON 字段，结构为 `{"net":"GND","inset":18}`，单位为 mil。只用于矩形双层板，客户端在底层创建并重建填充。各网络仍应有独立、可由本地 DRC 验证的导电路径。|
@@ -37,21 +37,23 @@
 
 先从手册或项目要求确定关键条件，再录入设计。稳压示例给 +5V 和 3V3 各配一个到地的电容，要求 C1、C2 的标称值均不小于 1 µF。I²C 示例将题目选用的两颗 4.7 kΩ 电阻作为回归基准。数值要求只适用于各自示例。
 
-`plan` 和 `verify` 调用官方 `intent.js` 并保存 `intent.json`，`build` 与 `layout` 复用官方 `build.json` 的 intent 结果。成功后看 `summary.json` 的 `intentChecks` 与 `warnings`。没有声明的检查不会自动推断。遇到无法解析的数值、漏列的电源或未验证的差分参数要回到手册复核。去耦检查只证明电源与地间有电容，不能证明它靠近芯片、有效容量足够或回流合理。
+`plan` 和 `verify` 调用官方 `intent.js` 并保存 `intent.json`。`build`、`layout` 和 `route` 在有约束声明时复用官方 `build.json` 的 intent 结果。成功后看 `summary.json` 的 `intentChecks` 与 `warnings`。没有声明的检查不会自动推断。遇到无法解析的数值、漏列的电源或未验证的差分参数要回到手册复核。去耦检查只证明电源与地间有电容，不能证明它靠近芯片、有效容量足够或回流合理。
 
 ## 建议的修改循环
 
 1. 复制示例。用 catalog 查每个不同 C 编号，按数据手册和原图确定脚号与网络。需要核对参考表时附加 `--bom 物料清单.xlsx`，仅抽取子模块才加 `--subset`。
 2. 只写器件和初始摆位也可先运行 geometry。修改角度、器件或封装后，重新读取坐标，不要复用上一版端点。
-3. 完成原理图并预检。已有工程按[局部布局](board-review.md#局部布局)调整副本。仅在新工程上试用自动布局时运行 `layout 设计.json --fixed J1 J2`，核对 place.json 后将采纳的摆位写回新设计。后续 build 按坐标构建，不继承锁。
-4. 画线并运行 build。几何有误时从 plan.log 或 build.log 的第一处问题查起。失败目录内可能有部分工程，重新构建使用另一目录。没有显式指定 --out 时自动创建唯一目录。
+3. 仅原理图可在画完导线后用 `plan` 预检。做 PCB 时，已有工程按[局部布局](board-review.md#局部布局)调整副本。新工程需要自动布局时运行 `layout 设计.json --fixed J1 J2`，核对 place.json 后将采纳的摆位写回新设计。后续 build 按坐标构建，不继承锁。
+4. PCB 写好显式走线后再运行 `plan` 和 `build`。试用官方布线则按给定摆位运行 [route](board-review.md#用法)，另建新板。几何有误时从 plan.log 或 build.log 的第一处问题查起。失败目录内可能有部分工程，重新构建使用另一目录。省略 --out 时自动创建唯一目录。
 5. 先看截图。需要放大核对丝印、处理对话框或在界面调整时，可用 Computer Use 操作工程副本。保存后用 verify 对照设计。若手动改了位姿或器件且确认采用，应把批准的改动写回设计文件，保留上一个版本的报告再复验。已有板子在编辑器内新增的布线不会自动回写到 JSON。
 
 ### 复核已有工程
 
-`verify` 允许从设计中省去整个 `sch`、`pcb.tracks` 和 `pcb.vias`。原理图验收需要 name、parts 和 `pcb:false`。已有 PCB 还需保留 `pcb.place` 及适用的规则、板框、丝印和铺铜要求。程序从已保存的工程副本读取真实布线，继续检查飞线和完整 DRC。不要用精简的复核文件重建工程。
+`verify` 允许从设计中省去整个 `sch`、`pcb.tracks` 和 `pcb.vias`。原理图验收需要 name、parts 和 `pcb:false`。已有 PCB 还需保留 `pcb.place` 及适用的规则、板框、丝印和铺铜要求。默认按已布线板检查飞线和完整 DRC。无铜板须显式声明 `pcb.mode` 为 `placed-only`，只验收摆位。不要用精简的复核文件重建工程。
 
 ## 诊断入口
+
+直接调用 `lceda-pro` 需要它在 PATH 中。若只有 LCFlow 能找到客户端，运行 `.\eda.cmd doctor` 查看 `environment.client`，把下面的 `lceda-pro` 换成 `& "C:\Program Files\lceda-pro\lceda-pro.exe"`（使用实际路径）。
 
 ```powershell
 .\eda.cmd --help
@@ -72,4 +74,4 @@ lceda-pro doc api --class-name PCB_Document --method-name getRatlines | Out-Stri
 
 - 依赖按提交号保存在 eda-lock.json。更新前用另一份检出测试。保留 .eda 下已改动的依赖，避免覆盖定制内容。
 - 按需运行 `.\eda.cmd setup --extras` 获取 CLI、API 参考 Skill 与 .eda/pro-api-sdk。要写扩展时复制到独立项目，在副本中执行 `npm.cmd ci --ignore-scripts` 与 `npm.cmd run build`。模板的 .eext 不必安装。日常操作通过客户端命令和项目脚本完成。
-- 维护 lcflow/client.js 后运行 `npm.cmd run typecheck`，再执行 [验收记录](acceptance.md) 中的离线与实机测试。具体接口以安装版本的 doc 输出为准。
+- 维护 lcflow/client.js 后按 [README 维护](../README.md#维护)执行类型检查、离线与实机测试。具体接口以安装版本的 doc 输出为准。

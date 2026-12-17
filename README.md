@@ -8,14 +8,17 @@
 
 安装 Git、uv、Python 3.12、Node.js 20.17+ 和[立创专业版桌面客户端](https://lceda.cn/page/download)。先正常启动一次客户端并确认系统库可用。当前流程要求客户端与桥接版本一致，最低 4.1.94，本机测试为 4.1.105。
 
-在仓库根目录打开 PowerShell，首次执行 `.\eda.cmd setup`。日常使用可在 Codex 中直接说
+在仓库根目录打开 PowerShell。使用 Codex 时可以直接说
 
 > 用 lcflow 按 examples/meter-ldo.json 生成独立的稳压板工程。核对器件和去耦要求，重开工程验收，给我原理图、PCB 截图和需要复核的问题。
 
-也可以手动运行。以下代码用上一步实际返回的工程路径，适用于新克隆的仓库。
+手动运行时，首次先安装锁定的工具。已有工程请直接看[暂停与接手](#暂停与接手)。
 
 ```powershell
+.\eda.cmd setup
+if ($LASTEXITCODE) { throw '请先处理上面的安装错误' }
 .\eda.cmd doctor
+if ($LASTEXITCODE) { throw '请先检查客户端和工具版本' }
 .\eda.cmd build examples/i2c.json
 $board = .\eda.cmd build examples/meter-ldo.json | ConvertFrom-Json
 if (-not $board.ok) { throw $board.error }
@@ -23,18 +26,34 @@ $board.out
 .\eda.cmd verify examples/meter-ldo.json $board.project
 ```
 
-每次操作在 `runs/` 下新建目录。先看 `summary.json` 的阶段、差异、警告和实际执行的约束，再看截图。双层板要到 `board-checked` 且两端 DRC 通过、飞线为零。交付整个 `project/` 目录，保留其中的 `.eprj3` 索引、`sch/` 和 `pcb/`。
+构建和复核默认在 `runs/` 下新建目录。先看 `summary.json` 的 `ok`、`stage`、差异和警告，再看截图。已布线双层板要到 `board-checked` 且两端 DRC 通过、飞线为零。无铜板即使 `ok=true` 也只到 `placement-candidate`。
+
+## 暂停与接手
+
+**暂停前**　保存并关闭立创工程。在自己的硬件项目里保留完整设计 JSON、原始资料和选定的整次输出目录，包括 `project/` 内的 `.eprj3`、`sch/` 和 `pcb/`。记下工具提交号（`git rev-parse HEAD`）、采纳的版本、手改内容和下一步。Git 克隆只恢复工具和示例，`runs/`、`output/` 和本机依赖都被忽略。
+
+**接手时**　新克隆先运行 `.\eda.cmd setup`。按交接记录选择版本，迁移后用当前路径，旧报告里的绝对路径可能已失效。下面以已布线的单页双层板为例，`verify` 会复制工程再检查。[历史样本位置和已知问题](docs/acceptance.md#历史样本)
+
+```powershell
+$d = 'D:\硬件项目\稳压板\已确认版本'  # 换成保存的输出目录
+.\eda.cmd doctor
+.\eda.cmd verify "$d\design.json" "$d\project" --diagnose
+```
+
+- 仅原理图去掉 `--diagnose`。无铜板按[局部布局](docs/board-review.md#局部布局)复核。重查 BOM 时需再次传入 `--bom` 和适用的 `--subset`。
+- `layout` 的新坐标在 `place.json`，先把采纳的坐标写入新版设计的 `pcb.place`。`route` 的实际走线见 `routing.json`。两者均保留输入 `original.json`。复核用的 `design.json` 可能省略图线，不能保证能重建手改工程。
+- 失败时查看新报告的 `error`、`differences` 和 `nativeFailures`。若客户端超时，按[诊断入口](docs/design-input.md#诊断入口)确认本次会话结束后再换新目录重试。
 
 ## 按任务选入口
 
 |任务|从项目根目录运行|
 |---|---|
-|整理中文 BOM、预览参考原理图| `.\eda.cmd intake "题目目录"` |
+|整理中文 BOM、预览参考原理图| `.\eda.cmd intake "题目目录"`。目录内直接放一份单工作表 `.xlsx`，文件名含“原理图”的 PDF 才生成预览。|
 |核对系统库器件、封装和脚号| `.\eda.cmd catalog C485517 C15849` |
 |核对手册原文与页码| `uv run --frozen python -m aihdw_datasheet_evidence extract C485517 "pin functions"` |
 |按摆位展开符号脚和焊盘坐标| `.\eda.cmd geometry examples/meter-ldo.json` |
 |[看图调整已有无铜双层板](docs/board-review.md#局部布局)，逐件核对摆位| `.\eda.cmd verify 摆位.json 工程目录`，设计中写 `"mode":"placed-only"` |
-|预检设计约束与几何，暂不建工程| `.\eda.cmd plan examples/meter-ldo.json` |
+|预检设计约束与几何，PCB 需已声明走线| `.\eda.cmd plan examples/meter-ldo.json` |
 |在独立无铜副本中试用官方布局，固定 J1| `.\eda.cmd layout examples/meter-ldo.json --fixed J1` |
 |在新板上按给定摆位试用官方布线，导出候选并严格验收| `.\eda.cmd route examples/meter-ldo.json` |
 |复核已有板的镜像、原生短接符、槽孔和实际走线| `.\eda.cmd verify 设计.json 工程目录 --diagnose` |

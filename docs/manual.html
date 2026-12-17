@@ -107,7 +107,7 @@ nav{border-top:1px solid var(--line);padding-top:11px;margin-top:20px;font-size:
 <header><strong>LCFLOW</strong><span>从回读到交付</span></header>
 <div class="eyebrow">05　 VERIFICATION</div>
 <h2>工程能打开之后，还要检查什么</h2>
-<p class="lead">先保存手工修改。verify 会打开磁盘副本。对单页双层板，<code>--diagnose</code> 可复查镜像、短接符、焊盘、槽孔和保存后的走线。示例沿用第 1 页的工程。</p>
+<p class="lead">保存并关闭工程。verify 会打开磁盘副本。单页双层板可加 <code>--diagnose</code> 复查镜像、短接符、焊盘、槽孔和走线。将 demo01 换成第 1 页实际的输出目录名。</p>
 <pre>.\eda.cmd verify examples/meter-ldo.json runs/demo01/project --diagnose</pre>
 <table class="stages"><tr><th>summary.json 中的阶段</th><th>可以据此作出的判断</th></tr>
 <tr><td>reference-only<br>geometry-only / plan-only</td><td>已整理资料、解析几何或完成预检。还没有可交付的完整工程。</td></tr>
@@ -128,17 +128,19 @@ nav{border-top:1px solid var(--line);padding-top:11px;margin-top:20px;font-size:
 <section class="page" id="maintain">
 <header><strong>LCFLOW</strong><span>安装与维护</span></header>
 <div class="eyebrow">06　 SETUP &amp; RECOVERY</div>
-<h2>换一台电脑，如何恢复环境</h2>
+<h2>换一台电脑，如何接手</h2>
 <p class="lead">安装 Git、uv、Python 3.12、Node.js 20.17 或更高版本和立创专业版桌面客户端。首次启动完成初始化，确保系统库可用。本次验证用 4.1.105，最低版本门槛为 4.1.94。</p>
 <pre>.\eda.cmd setup
 .\eda.cmd doctor
 npm.cmd ci --ignore-scripts
 npm.cmd run typecheck
-uv run --frozen python -m unittest discover -s tests</pre>
-<p>前两行用于日常运行。setup 仅安装固定版本的 EPRJ3 工具。运行 <code>.\eda.cmd setup --extras</code> 可额外获取 CLI、API 参考 Skill 和 SDK。后三行供维护。项目 Skill 在 <code>.agents/skills/lcflow/SKILL.md</code>。</p>
+uv run --frozen python -m unittest discover -s tests
+node --test tests/client.test.cjs</pre>
+<p>首次用 setup 安装锁定的 EPRJ3，日常用 doctor。后四行供维护。需要 CLI、API 参考和 SDK 时用 <code>.\eda.cmd setup --extras</code>。</p>
+<p><b>接续旧板</b>　Git 不保存 runs 和 output。另存原始资料、完整设计和选定的整个输出目录，记下手改内容与下一步。迁移后按第 5 页用当前路径复核。<a href="../README.md#暂停与接手">接手步骤</a></p>
 <table><tr><th>现象</th><th>处理方法</th></tr>
 <tr><td>找不到客户端</td><td>在 PowerShell 设置 <code>$env:LCEDA_PRO_CLI</code> 为实际 exe 完整路径，再运行 doctor。桥接版本不匹配时先保存工作再正常重启客户端。</td></tr>
-<tr><td>打开缓慢或超时</td><td>查看 session list 和失败日志。超时操作可能仍在运行，确认先前会话已结束后，使用新目录重试。不要终止他人窗口。</td></tr>
+<tr><td>打开缓慢或超时</td><td>查 <code>lceda-pro session list</code> 和失败日志。超时操作可能仍在运行，确认本次会话结束后换新目录重试。勿终止他人窗口。</td></tr>
 <tr><td>查不到器件或封装</td><td>复查网络、系统库和商品编号。用 catalog 查实际 ic、package 与脚号。无法精确解析时先处理库资料，不用相近商品顶替。</td></tr>
 <tr><td>输出目录已存在</td><td>省略 --out 或给新目录。保留失败时的 plan.log、build.log 和 JSON 文件，定位最早失败步骤。对已手改的设计先做副本。</td></tr>
 <tr><td>升级后异常</td><td>保留当前目录和锁文件。在另一份检出中调整固定版本，重跑两个例程、错误输入和静态检查。SDK 示例应在独立副本中打包。</td></tr></table>
