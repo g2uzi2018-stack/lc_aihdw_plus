@@ -280,7 +280,7 @@ def parser():
     sub.add_parser("doctor", help="核对依赖与客户端桥接，必要时启动客户端")
     sub.add_parser("catalog", help="精确查询系统库料号、封装和引脚").add_argument("codes", nargs="+")
     for name, help_text in [
-        ("intake", "读取中文 BOM 或题目目录"),
+        ("intake", "读取中文 BOM 或项目资料目录"),
         ("geometry", "查询真实符号引脚和焊盘坐标"),
         ("plan", "预检几何与网络，不生成工程"),
         ("layout", "从全新无铜副本获取官方自动布局候选"),

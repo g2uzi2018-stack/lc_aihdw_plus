@@ -7,7 +7,7 @@ description: 基于嘉立创 EDA 专业版设计、局部调整或复核原理�
 
 从仓库根目录运行 `.\eda.cmd`。首次 `setup`，日常 `doctor`。见 [README](../../../README.md) 和[设计约定](../../../docs/design-input.md)。接口以本机 `lceda-pro doc api --class-name 类名 --method-name 方法名` 为准。
 
-接续旧任务时，先按[暂停与接手](../../../README.md#暂停与接手)定位已采纳的设计、完整工程和报告，再用 `verify` 建立对照。不要按目录时间猜版本。`build` 会新建工程，不能恢复手改成果。仅有仓库时可跑两个示例，历史练习需另取[本机样本](../../../docs/acceptance.md#历史样本)。
+接续旧任务时，先按[暂停与接手](../../../README.md#暂停与接手)定位已采纳的设计、完整工程和报告，再用 `verify` 建立对照。不要按目录时间猜版本。`build` 会新建工程，不能恢复手改成果。仅有仓库时可用 examples 中的示例验证工具。
 
 ## 已有板或局部布局
 

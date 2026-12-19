@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
 import sqlite3
 import time
 from pathlib import Path
 from typing import Protocol
+
+from .security import sha256_text
 
 
 TTL_PDF = 30 * 86400
@@ -65,10 +66,6 @@ class SqlitePdfCache:
         self.db_path = Path(db_path).expanduser()
         self._conn: sqlite3.Connection | None = None
 
-    @staticmethod
-    def _url_hash(url: str) -> str:
-        return hashlib.sha256(url.strip().encode("utf-8")).hexdigest()
-
     @property
     def conn(self) -> sqlite3.Connection:
         if self._conn is None:
@@ -100,34 +97,32 @@ class SqlitePdfCache:
         self.close()
 
     def get_cached_pdf(self, url: str) -> bytes | None:
-        normalized = url.strip()
         row = self.conn.execute(
             "SELECT data,created_at FROM pdf_cache WHERE url_hash=?",
-            (self._url_hash(normalized),),
+            (sha256_text(url),),
         ).fetchone()
         if row is None:
             return None
         if time.time() - float(row["created_at"]) > TTL_PDF:
-            self.delete_cached_pdf(normalized)
+            self.delete_cached_pdf(url)
             return None
         value = row["data"]
         return bytes(value) if isinstance(value, (bytes, bytearray, memoryview)) else None
 
     def cache_pdf(self, url: str, data: bytes) -> None:
-        normalized = url.strip()
         self.conn.execute(
             """
             INSERT OR REPLACE INTO pdf_cache(url_hash,url,data,created_at)
             VALUES(?,?,?,?)
             """,
             # Keep the NOT NULL column for older databases without persisting the URL.
-            (self._url_hash(normalized), "", bytes(data), time.time()),
+            (sha256_text(url), "", bytes(data), time.time()),
         )
         self.conn.commit()
 
     def delete_cached_pdf(self, url: str) -> None:
         self.conn.execute(
             "DELETE FROM pdf_cache WHERE url_hash=?",
-            (self._url_hash(url.strip()),),
+            (sha256_text(url),),
         )
         self.conn.commit()

@@ -110,10 +110,6 @@ def normalize_lcsc_id(value: str | None) -> str | None:
     return normalized or None
 
 
-def _url_sha256(url: str) -> str:
-    return sha256_text(url)
-
-
 def _provider_name(url: str) -> str:
     try:
         return (urlsplit(url).hostname or "unknown").casefold()[:128]
@@ -188,7 +184,7 @@ def _classify_resolution_candidate(
     candidate = _ResolutionCandidate(
         index=index,
         url=url,
-        url_sha256=_url_sha256(url),
+        url_sha256=sha256_text(url),
         redacted_url=redact_url(url),
         identity_source="none",
         identity_lcsc_id=None,
@@ -520,7 +516,7 @@ def _run_http_operation(
 ) -> _T | None:
     provider = _provider_name(url)
     redacted = redact_url(url)
-    url_hash = _url_sha256(url)
+    url_hash = sha256_text(url)
     for attempt in range(1, max_attempts + 1):
         _emit_progress(
             progress,
@@ -843,7 +839,7 @@ def _download_datasheet_result(
                 return None
             fetch_url = resolved
             selected_document_identity = _document_identity_sha256(resolved)
-            cache_key = f"lcsc-resolved://{normalized_lcsc_id}/{_url_sha256(resolved)}"
+            cache_key = f"lcsc-resolved://{normalized_lcsc_id}/{sha256_text(resolved)}"
             cached = _read_valid_cache(cache_obj, cache_key)
             if cached is not None:
                 return _DownloadResult(cached, resolved, None)

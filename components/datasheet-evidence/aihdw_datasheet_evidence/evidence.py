@@ -10,7 +10,6 @@ from typing import Any, Callable
 import pymupdf as fitz
 
 from .errors import (
-    DatasheetEvidenceError,
     DatasheetResolutionError,
     DatasheetUnavailableError,
     EmptyDatasheetError,
@@ -251,7 +250,9 @@ class DatasheetEvidenceProvider:
             content_sha256=hashlib.sha256(content).hexdigest(),
         )
 
-    def _fetch_document(self, url: str, lcsc_id: str | None = None) -> DatasheetDocumentFetch:
+    def fetch_document(self, url: str, *, lcsc_id: str | None = None) -> DatasheetDocumentFetch:
+        """Fetch and validate a document once; the returned bytes are reusable."""
+
         if self.document_fetcher is not None:
             raw = self.document_fetcher(url)
             if isinstance(raw, DatasheetDocumentFetch):
@@ -286,11 +287,6 @@ class DatasheetEvidenceProvider:
             if isinstance(exc, (DatasheetUnavailableError, DatasheetResolutionError)):
                 raise
             raise DatasheetUnavailableError(str(exc)) from exc
-
-    def fetch_document(self, url: str, *, lcsc_id: str | None = None) -> DatasheetDocumentFetch:
-        """Fetch and validate a document once; the returned bytes are reusable."""
-
-        return self._fetch_document(url, lcsc_id=lcsc_id)
 
     def _fetch_for_evidence(
         self,
@@ -327,13 +323,7 @@ class DatasheetEvidenceProvider:
         *,
         lcsc_id: str | None = None,
     ) -> tuple[DatasheetEvidence, ...]:
-        document = self._fetch_for_evidence(url, lcsc_id=lcsc_id)
-        return extract_evidence_from_bytes(
-            document.content,
-            document.resolved_url,
-            terms,
-            max_pages=self.max_pages,
-        )
+        return self.fetch_and_extract(url, terms, lcsc_id=lcsc_id).evidence
 
     def get_candidate_evidence(
         self,
@@ -343,14 +333,9 @@ class DatasheetEvidenceProvider:
         *,
         lcsc_id: str | None = None,
     ) -> tuple[DatasheetEvidence, ...]:
-        document = self._fetch_for_evidence(url, lcsc_id=lcsc_id)
-        return extract_evidence_from_bytes(
-            document.content,
-            document.resolved_url,
-            terms,
-            priority_terms=priority_terms,
-            max_pages=self.max_pages,
-        )
+        return self.fetch_and_extract(
+            url, terms, priority_terms=priority_terms, lcsc_id=lcsc_id
+        ).evidence
 
     def fetch_and_extract(
         self,

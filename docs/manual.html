@@ -56,7 +56,7 @@ nav{border-top:1px solid var(--line);padding-top:11px;margin-top:20px;font-size:
 <p>将第一行换成自己的目录或 XLSX 路径。目录应包含一份单表 XLSX，表头有位号、数量、封装、值、商品编号。若目录内 PDF 文件名含“原理图”，会输出逐页预览。每次使用全新的输出目录，省略 --out 可自动命名。</p>
 <table><tr><th>检查位置</th><th>AI 和工程师要确认的内容</th></tr>
 <tr><td>intake.json</td><td>核对来源指纹、行号和物理位号。多单元运放按一颗器件计数。unresolved 中的安装孔等需另选库，不能猜商品编号。</td></tr>
-<tr><td>reference-*.png</td><td>逐个查看连接点、跨页网络、极性和 NC。回到原始考试说明或项目规范核对限制。文字提取无法判断导线是否相接。</td></tr>
+<tr><td>reference-*.png</td><td>逐个查看连接点、跨页网络、极性和 NC。按项目规范核对限制。文字提取无法判断导线是否相接。</td></tr>
 <tr><td>catalog 输出</td><td>复制真实的 ic 和 package，按系统库脚号创建 pins。核对商品页、器件变体和封装方向，尤其注意同名不同封装。</td></tr></table>
 <h3>用手册核对关键引脚</h3>
 <pre>uv run --frozen python -m aihdw_datasheet_evidence extract C485517 "Pin Functions" --max-pages 1</pre>
@@ -76,7 +76,7 @@ nav{border-top:1px solid var(--line);padding-top:11px;margin-top:20px;font-size:
 <li><b>填器件。</b> 每个器件填写 id、lcsc、ic、package、pins。建议在阻容上写 value，拼写与系统库保持一致。已有原理图的位号尽量保留。</li>
 <li><b>查几何。</b> 在 sch.place 中给出 [x, y, 角度]。打开 geometry.json 的 parts，逐脚取 sheetAt。原理图坐标每单位 10 mil，Y 轴向上。旋转后重新查询。</li>
 <li><b>画线。</b> 在 sch.wires 中写 net 和 points，正交连线，分支和引脚处显式拆点。电源标志落在线端，避免将导线交叉误作相连。跨页时每页都要有匹配端口。</li>
-<li><b>选范围。</b> 仅需原理图写 <code>"pcb": false</code>。plan 先检查声明，系统库器件必须再经 build 实际放置并回读。看最新输出目录的 sheet-1.png。</li>
+<li><b>选范围。</b> 仅需原理图写 <code>"pcb": false</code>。plan 先检查声明，系统库器件必须再经 build 实际放置并回读。看本次输出目录的 sheet-1.png。</li>
 </ol>
 <figure><div class="crop i2c"><img src="images/i2c.png" alt="H1 接口、两只上拉电阻和附加去耦电容"></div>
 <figcaption>接口示例。H1 的 1、2、3、4 脚依次为 GND、3V3、I2C1_SCL、I2C1_SDA。R11、R12 为 4.7 kΩ，另加 C1 去耦。实际总线需结合速率和负载复核上拉阻值。</figcaption></figure>
@@ -121,7 +121,7 @@ nav{border-top:1px solid var(--line);padding-top:11px;margin-top:20px;font-size:
 <li><b>client.json / erc.json / drc.json</b>　分别查看客户端与本地检查。遇到分歧先核实规则、单位和实测间距，保留两份结论。</li>
 <li><b>diagnostics.json / routing.json</b>　定位引脚差异并核对铜线。省略 tracks 或 vias 时只提取该项，空数组要求该项为零。<a href="board-review.md">查看诊断范围</a></li>
 </ul>
-<div class="note warm"><b>零飞线仍可能未通过</b>　一次稳压板自动布线通过了客户端检查，本地仍有 17 条错误。核对项目要求后再调整走线。补充诊断不能覆盖原生错误。</div>
+<div class="note warm"><b>零飞线仍可能未通过</b>　自动布线后仍需比对客户端和本地间距规则，按项目要求调整走线。补充诊断不能覆盖原生错误。</div>
 <p class="small">交付前逐项检查板框、固定孔、结构、极性、回流、绝缘、载流、阻抗、热、丝印、生产工艺和实测计划。上述自动检查不能替代工程师的制造签核。</p>
 <footer><span>完整交付　·　project 目录、设计、截图、报告与未验项</span><span>05 / 06</span></footer></section>
 

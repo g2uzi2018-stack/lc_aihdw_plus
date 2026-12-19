@@ -29,10 +29,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--backoff", type=float, default=1.0)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    for name in ("fetch", "hash"):
-        command = subparsers.add_parser(name, help="获取并校验 PDF（hash 只返回摘要）")
-        command.add_argument("url", metavar="URL_OR_LCSC_ID")
-        command.add_argument("--lcsc-id")
+    fetch = subparsers.add_parser("fetch", aliases=["hash"], help="获取并校验 PDF，返回元数据和指纹")
+    fetch.add_argument("url", metavar="URL_OR_LCSC_ID")
+    fetch.add_argument("--lcsc-id")
 
     extract = subparsers.add_parser("extract", help="获取 PDF 并提取关键词证据")
     extract.add_argument("url", metavar="URL_OR_LCSC_ID")
