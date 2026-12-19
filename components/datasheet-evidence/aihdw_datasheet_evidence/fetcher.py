@@ -48,11 +48,12 @@ MAX_RESOLUTION_CANDIDATES = 128
 _TRANSIENT_HTTP_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
 
 _LCSC_SHORT_PATH_RE = re.compile(r"/datasheet/C(\d+)\.pdf", re.I)
-_PDF_URL_RE = re.compile(r'https?://[^"\'\s<>]+?\.pdf(?:\?[^"\'\s<>]*)?', re.I)
+# .pdf 必须在路径末尾，不能从 .pdf.zip 等链接截出并不存在的地址。
+_PDF_URL_RE = re.compile(r'https?://[^"\'\\\s<>?#]+?\.pdf(?=[?#"\'\\\s<>),;]|\.(?!\w)|\Z)(?:\?[^"\'\\\s<>]*)?', re.I)
 _CATALOG_PDF_BASENAME_RE = re.compile(r"(?:^|_)(C[0-9]+)\.pdf\Z", re.I)
 _NON_DATASHEET_PATH_RE = re.compile(
-    r"(?:certificate|certification|\biso(?:[-_ %]|\d)|\biec(?:[-_ %]|\d)|"
-    r"\brohs\b|\breach\b|declaration[-_ %]of[-_ %]conformity)",
+    r"(?:certificate|certification|\b(?:iso|iec)(?:[-_ %]|\d)|_(?:iso|iec)[-_ %]|"
+    r"(?:\b|_)(?:rohs|reach)(?:\b|_)|declaration[-_ %]of[-_ %]conformity)",
     re.I,
 )
 _INCOMPLETE_BODY_RE = re.compile(r"received\s+(\d+)\s+bytes?,\s*expected\s+(\d+)", re.I)
@@ -737,6 +738,13 @@ def _validate_locator_url(url: str) -> None:
         raise DatasheetIdentityError("non-public datasheet IP addresses are not allowed")
 
 
+def _is_pdf_content_type(content_type: str | None) -> bool:
+    """允许缺失类型，显式声明的类型须与提取器要求一致。"""
+    if not isinstance(content_type, str) or not content_type.strip():
+        return True
+    return content_type.split(";", 1)[0].strip().casefold() == "application/pdf"
+
+
 def _read_valid_cache(cache: PdfCache, cache_key: str) -> bytes | None:
     cached = cache.get_cached_pdf(cache_key)
     if cached is None:
@@ -867,11 +875,13 @@ def _download_datasheet_result(
         )
     if data is None:
         return None
-    cache_obj.cache_pdf(cache_key, data)
     resolved_url = str(metadata.get("resolved_url") or fetch_url)
     content_type = metadata.get("content_type")
     if not isinstance(content_type, str):
         content_type = None
+    # 缓存只保留字节，不能让下次提取丢失明确冲突的响应类型。
+    if _is_pdf_content_type(content_type):
+        cache_obj.cache_pdf(cache_key, data)
     logger.info("downloaded %d validated datasheet bytes from %s", len(data), redact_url(resolved_url))
     return _DownloadResult(data, resolved_url, content_type)
 

@@ -203,7 +203,7 @@ def compare(design, export, *, fixed=None):
         if (
             type(drc.get("failedItems")) is not int or drc["failedItems"] != 0
             or type(drc.get("totalCount")) is not int or drc["totalCount"] < 0
-            or not isinstance(drc.get("violations"), list) or drc["state"] not in ("passed", "failed")
+            or not isinstance(drc.get("violations"), list) or drc.get("state") not in ("passed", "failed")
         ):
             issues.append("PCB 客户端 DRC 未完整执行")
         elif placement:

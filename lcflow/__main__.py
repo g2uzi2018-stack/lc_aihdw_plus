@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -62,30 +63,33 @@ def local_checks(design, dest, summary, placement):
             failures.append("ERC 失败")
     except RuntimeError as exc:
         failures.append(str(exc))
+    except (ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+        failures.append(f"erc.json 检查未完成 {exc}")
     if not pcb:
         return failures
-    if placement:
-        try:
-            drc = json.loads(skill("drc.js", *args, "--placed-only", log=dest / "placement-drc.json"))
+    log = dest / ("placement-drc.json" if placement else "drc.json")
+    options = ["--placed-only"] if placement else ["--routed"]
+    if not placement and "bottomPlane" in design:
+        options.extend(["--pour-net", design["bottomPlane"]["net"]])
+    try:
+        drc = json.loads(skill("drc.js", *args, *options, log=log))
+        if placement:
             checks.check_placement(drc)
-        except (RuntimeError, ValueError) as exc:
-            return failures + [str(exc)]
-        summary["skipped"] = drc["skipped"]
-    else:
-        options = ["--pour-net", design["bottomPlane"]["net"]] if "bottomPlane" in design else []
-        try:
-            drc = json.loads(skill("drc.js", *args, "--routed", *options, log=dest / "drc.json"))
-        except RuntimeError as exc:
-            return failures + [str(exc)]
-        if (
-            drc["mode"] != "routed"
-            or drc["errors"] != 0
-            or drc["skipped"]
-            or not drc["counts"]["tracks"]
-        ):
-            failures.append("本地 routed DRC 不完整或失败")
-        summary["copper"] = drc["counts"]
-    summary["warnings"].extend(drc["findings"])
+            summary["skipped"] = drc["skipped"]
+        else:
+            if (
+                drc["mode"] != "routed"
+                or drc["errors"] != 0
+                or drc["skipped"]
+                or not drc["counts"]["tracks"]
+            ):
+                failures.append("本地 routed DRC 不完整或失败")
+            summary["copper"] = drc["counts"]
+        summary["warnings"].extend(drc["findings"])
+    except RuntimeError as exc:
+        failures.append(str(exc))
+    except (ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+        failures.append(f"{log.name} 检查未通过或未完成 {exc}")
     return failures
 
 
@@ -113,7 +117,7 @@ def verify(design, dest, summary, fixed=None, *, diagnostics=False):
     summary["clientDrc"] = {k: export[k]["passed"] for k in ("sch", "pcb") if k in export}
     if pcb:
         spacing = export["pcb"]["spacing"]
-        summary["pcbDrc"] = {k: export["pcb"]["drc"][k] for k in ("state", "totalCount", "failedItems")}
+        summary["pcbDrc"] = {k: export["pcb"]["drc"].get(k) for k in ("state", "totalCount", "failedItems")}
         summary["spacing"] = {
             "clientPreset": spacing.get("preset"),
             "localClearanceMil": design["pcb"].get("rules", {}).get("clearance", 10),
@@ -317,18 +321,17 @@ def main(argv=None):
             doctor()
             summary["library"] = catalog(sorted(set(args.codes)))
         else:
+            target = (args.out or ROOT / "runs").resolve()
+            if args.command == "verify":
+                source = args.source.resolve()
+                if target.is_relative_to(source.parent if source.is_file() else source):
+                    raise ValueError("输出目录不能在被校验的工程内")
             if args.out:
-                target = args.out.resolve()
-                if args.command == "verify":
-                    source = args.source.resolve()
-                    if target.is_relative_to(source.parent if source.is_file() else source):
-                        raise ValueError("输出目录不能在被校验的工程内")
                 target.mkdir(parents=True, exist_ok=False)
                 dest = target
             else:
-                runs = ROOT / "runs"
-                runs.mkdir(exist_ok=True)
-                dest = Path(tempfile.mkdtemp(prefix=args.command + "-", dir=runs))
+                target.mkdir(exist_ok=True)
+                dest = Path(tempfile.mkdtemp(prefix=args.command + "-", dir=target))
             summary["out"] = str(dest)
             if args.command == "intake":
                 data = intake(args.source, dest)
@@ -342,7 +345,13 @@ def main(argv=None):
     except Exception as exc:  # noqa: BLE001 - CLI errors must also reach the JSON run report.
         summary.update(ok=False, error=f"{type(exc).__name__}: {exc}")
     if dest:
-        dump(dest / "summary.json", summary)
+        try:
+            dump(dest / "summary.json", summary)
+        except OSError as exc:
+            # 磁盘写入失败时，仍通过标准输出交付原始错误和报告路径。
+            cause = summary.get("error")
+            message = f"summary.json 写入失败 {exc}"
+            summary.update(ok=False, error=f"{cause} / {message}" if cause else message)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if summary["ok"] else 1
 

@@ -15,7 +15,7 @@ from .errors import (
     EmptyDatasheetError,
     UnextractableDatasheetError,
 )
-from .fetcher import DatasheetDownloader
+from .fetcher import DatasheetDownloader, _is_pdf_content_type
 from .models import (
     DatasheetDocumentFetch,
     DatasheetDocumentResolution,
@@ -31,12 +31,12 @@ def _pattern(term: str) -> re.Pattern[str]:
     return re.compile(token, re.IGNORECASE)
 
 
-def _matched_excerpt(text: str, anchor: int, limit: int = 1200) -> str:
+def _excerpt_bounds(text: str, anchor: int, limit: int = 1200) -> tuple[int, int]:
     start = max(0, anchor - limit // 3)
     end = min(len(text), start + limit)
     if end - start < limit:
         start = max(0, end - limit)
-    return text[start:end].strip()
+    return start, end
 
 
 def _normalized_terms(
@@ -109,12 +109,17 @@ def extract_evidence_from_bytes(
             # Rank only what is actually visible in the bounded excerpt.
             first = min((pos for term, pos in hits.items() if term.casefold() in priority),
                         default=min(hits.values()))
-            excerpt = _matched_excerpt(text, first)
-            matched = tuple(term for term in hits if patterns[term].search(excerpt))
-            if matched:
-                priority_hits = sum(len(patterns[t].findall(excerpt)) for t in matched
-                                    if t.casefold() in priority)
-                matched_pages.append((index, excerpt, matched, priority_hits))
+            start, end = _excerpt_bounds(text, first)
+            # 在整页判断词界，避免截断 ENABLE 后把 EN 误认成独立脚名。
+            counts = {}
+            for term in hits:
+                for match in patterns[term].finditer(text, start):
+                    if match.end() > end:
+                        break
+                    counts[term] = counts.get(term, 0) + 1
+            if counts:
+                priority_hits = sum(n for t, n in counts.items() if t.casefold() in priority)
+                matched_pages.append((index, text[start:end].strip(), tuple(counts), priority_hits))
         if not any_text:
             raise UnextractableDatasheetError("datasheet contains no extractable text")
 
@@ -207,12 +212,7 @@ class DatasheetEvidenceProvider:
             )
         if not content:
             raise EmptyDatasheetError("datasheet download is empty")
-        media_type = (
-            content_type.split(";", 1)[0].strip().casefold()
-            if isinstance(content_type, str) and content_type.strip()
-            else None
-        )
-        if media_type is not None and media_type != "application/pdf":
+        if not _is_pdf_content_type(content_type):
             raise DatasheetResolutionError(
                 "datasheet response is not a PDF",
                 reason_code="datasheet_content_type_not_pdf",

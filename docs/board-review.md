@@ -35,7 +35,7 @@ if ($LASTEXITCODE -or -not $edit.value.saved) { throw '请检查本次修改和�
 
 ## 结果有分歧时
 
-先看 summary.json 的 ok、differences、error 和 nativeFailures，再查原始 erc.json、drc.json 与 client.json。补充诊断不能抵消原生错误。
+先看 summary.json 的 ok、differences、error 和 nativeFailures，再查 client.json、erc.json 与 drc.json（无铜布局查 placement-drc.json）。本地 ERC 超时或报告无法解析时，仍会独立执行 PCB DRC。检查未完成也会记入 nativeFailures，补充诊断不能抵消原生错误。
 
 |现象|复查方法|
 |---|---|

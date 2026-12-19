@@ -6,7 +6,7 @@
 
 ## 第一次运行
 
-安装 Git、uv、Python 3.12、Node.js 20.17+ 和[立创专业版桌面客户端](https://lceda.cn/page/download)。先正常启动一次客户端并确认系统库可用。当前流程要求客户端与桥接版本一致，最低 4.1.94，本机测试为 4.1.105。
+安装 Git、uv、Python 3.12、Node.js 和[立创专业版桌面客户端](https://lceda.cn/page/download)。Node.js 推荐 20.17+，`doctor` 检查的最低主版本为 18。先正常启动一次客户端并确认系统库可用。客户端与桥接版本须一致，最低 4.1.94，本机测试为 4.1.105。
 
 在仓库根目录打开 PowerShell。使用 Codex 时可以直接说
 
@@ -26,7 +26,7 @@ $board.out
 .\eda.cmd verify examples/meter-ldo.json $board.project
 ```
 
-构建和复核默认在 `runs/` 下新建目录。长期项目可用 `--out "D:\硬件项目\稳压板\v1"` 直接写入仓库外的新目录。用命令返回的 `out` 定位本次报告，按[验收标准](#如何判断结果)复查。
+构建和复核默认在 `runs/` 下新建目录。长期项目可用 `--out "D:\硬件项目\稳压板\v1"` 直接写入仓库外的新目录。`verify` 的输出必须在源工程目录之外。如果默认的 `runs/` 位于工程内，请用 `--out` 指向外部新目录。用命令返回的 `out` 定位本次报告，按[验收标准](#如何判断结果)复查。
 
 ## 暂停与接手
 
@@ -42,7 +42,7 @@ $d = 'D:\硬件项目\稳压板\已确认版本'  # 换成保存的输出目录
 
 - 仅原理图去掉 `--diagnose`。无铜板按[局部布局](docs/board-review.md#局部布局)复核。重查 BOM 时需再次传入 `--bom` 和适用的 `--subset`。
 - `layout` 的新坐标在 `place.json`，先把采纳的坐标写入新版设计的 `pcb.place`。`route` 的实际走线见 `routing.json`。两者均保留输入 `original.json`。复核用的 `design.json` 可能省略图线，不能保证能重建手改工程。
-- 失败时查看新报告的 `error`、`differences` 和 `nativeFailures`。若客户端超时，按[诊断入口](docs/design-input.md#诊断入口)确认本次会话结束后再换新目录重试。
+- 失败时查看新报告的 `error`、`differences` 和 `nativeFailures`。若输出目录未创建或 `summary.json` 写入失败，查看命令输出的 JSON。若客户端超时，按[诊断入口](docs/design-input.md#诊断入口)确认本次会话结束后再换新目录重试。
 
 ## 按任务选入口
 
@@ -73,7 +73,7 @@ $d = 'D:\硬件项目\稳压板\已确认版本'  # 换成保存的输出目录
 
 ## 维护
 
-默认仅安装[锁定版本](eda-lock.json)的 EPRJ3 工具。开发扩展或需要本地 API、CLI 参考资料时执行 `.\eda.cmd setup --extras`。已修改的官方仓库不会被覆盖。官方依赖、运行记录、临时目录及本地导出包均不提交。
+默认仅安装[锁定版本](eda-lock.json)的 EPRJ3 工具。开发扩展或需要本地 API、CLI 参考资料时执行 `.\eda.cmd setup --extras`。若 EPRJ3 的提交与锁文件不同或已跟踪文件有改动，`setup` 和 `doctor` 都会报错并保留原目录。可将该工具目录移出 `.eda/` 后重新运行 `setup`。官方依赖、运行记录、临时目录及本地导出包均不提交。
 
 ```powershell
 uv run --frozen python -m unittest discover -s tests

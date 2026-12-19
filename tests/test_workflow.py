@@ -1,4 +1,6 @@
 import contextlib
+import json
+import subprocess
 import unittest
 from copy import deepcopy
 from io import StringIO
@@ -210,6 +212,14 @@ class Workflow(unittest.TestCase):
         with patch("lcflow.__main__.skill", side_effect=[RuntimeError("ERC"), RuntimeError("DRC")]):
             self.assertEqual(local_checks(self.d, Path("."), {"warnings": []}, True), ["ERC", "DRC"])
 
+    def test_incomplete_native_results_keep_both_failures(self):
+        for erc in ("", "{}", subprocess.TimeoutExpired("erc.js", 900)):
+            with self.subTest(erc=erc), patch("lcflow.__main__.skill", side_effect=[erc, "{"]):
+                failures = local_checks(self.d, Path("."), {"warnings": []}, False)
+                self.assertEqual(len(failures), 2)
+                self.assertIn("erc.json", failures[0])
+                self.assertIn("drc.json", failures[1])
+
     def test_verify_placement_preserves_positions_and_rejects_other_violations(self):
         self.d["pcb"]["mode"] = "placed-only"
         with self.assertRaisesRegex(ValueError, "走线"):
@@ -283,6 +293,47 @@ class Workflow(unittest.TestCase):
             flag.write_text("original")
             self.assertEqual(main(["build", "absent.json", "--out", t]), 1)
             self.assertEqual(flag.read_text(), "original")
+
+    def test_verify_never_writes_reports_inside_source(self):
+        with TemporaryDirectory() as tmp, patch("lcflow.__main__.ROOT", Path(tmp)):
+            index = Path(tmp) / "board.eprj3"
+            index.touch()
+            for source in (index, index.parent):
+                for options in ([], ["--out", str(index.parent / "result")]):
+                    with contextlib.redirect_stdout(StringIO()) as output:
+                        self.assertEqual(main(["verify", "absent.json", str(source), *options]), 1)
+                    self.assertIn("输出目录", json.loads(output.getvalue())["error"])
+                    self.assertEqual(list(index.parent.iterdir()), [index])
+
+    def test_report_write_failure_preserves_original_error_on_stdout(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch("lcflow.__main__.dump", side_effect=OSError("disk full")),
+            contextlib.redirect_stdout(StringIO()) as output,
+        ):
+            self.assertEqual(main(["build", "absent.json", "--out", tmp + "/result"]), 1)
+            report = json.loads(output.getvalue())
+            self.assertFalse(report["ok"])
+            self.assertIn("absent.json", report["error"])
+            self.assertIn("disk full", report["error"])
+
+    def test_incomplete_client_drc_still_collects_native_results(self):
+        del self.export["pcb"]["drc"]["state"]
+        self.export["images"] = ["iVBORw0KGgo="] * 2
+        summary = {"command": "verify", "warnings": []}
+        with (
+            TemporaryDirectory() as tmp,
+            patch("lcflow.__main__.invoke", return_value=self.export),
+            patch("lcflow.__main__.skill", side_effect=[RuntimeError("ERC"), RuntimeError("DRC")]),
+        ):
+            folder = Path(tmp)
+            (folder / "project").mkdir()
+            (folder / "project/test.eprj3").touch()
+            with self.assertRaisesRegex(ValueError, "DRC 未完整执行"):
+                verify(self.d, folder, summary)
+            self.assertEqual(summary["nativeFailures"], ["ERC", "DRC"])
+            self.assertIsNone(summary["pcbDrc"]["state"])
+            self.assertNotIn("stage", summary)
 
     def test_native_failure_cannot_be_overridden_by_diagnosis(self):
         summary = {"command": "verify", "warnings": []}
